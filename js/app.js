@@ -1,0 +1,317 @@
+// Starts the app: loads local data, draws the pages, wires up keys and sync.
+import * as store from './store.js';
+import * as M from './model.js';
+import * as sync from './sync.js';
+import { PAGES, PAGE_NAMES, isTyping, el } from './util.js';
+import { ui, setRender, persist } from './ui/state.js';
+import { renderPage, renderFocus, bindListEvents } from './ui/lists.js';
+import { openPanel, closePanel, refreshPanel, isPanelOpen, contactEditor, guessName, googleUrl } from './ui/detail.js';
+import { setOpenDetail, landed, done, doUndo } from './ui/actions.js';
+import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
+import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
+import { bindDrag, cancelDrag } from './ui/drag.js';
+
+export const APP_VERSION = '1.0.0';
+globalThis.APP_VERSION = APP_VERSION;
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const isTouch = () => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
+
+let scheduled = false;
+function render() {
+  if (scheduled) return;
+  scheduled = true;
+  const raf = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0));
+  raf(() => {
+    scheduled = false;
+    renderNow();
+  });
+}
+
+export function renderNow() {
+  renderFocus($('#focus'));
+  for (const page of PAGES) renderPage(page, $(`.page[data-page="${page}"] .list`));
+  const q = $('#search').value;
+  if (q.trim()) renderSearch($('#results'), q);
+  refreshPanel();
+  drawSync();
+}
+
+// ---------- capture bars ----------
+
+function captureBar(page) {
+  const isRef = page === 'reference';
+  const input = isRef
+    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', placeholder: 'New note: first line is the title', 'aria-label': 'Add a note to Reference' })
+    : el('input', { class: 'cap-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'enter', placeholder: `Add to ${PAGE_NAMES[page]}…  (p, w, ${page === 'personal' ? 'e, ' : ''}s, m, @Name)`, 'aria-label': `Add to ${PAGE_NAMES[page]}` });
+  const pill = el('span', { class: 'pill', 'aria-live': 'polite' });
+  const add = el('button', { class: 'cap-add', 'aria-label': 'Add' }, '+');
+  const update = () => {
+    const label = M.previewLabel(page, input.value);
+    pill.textContent = label;
+    pill.classList.toggle('new', label.startsWith('New section'));
+    pill.hidden = !label;
+    if (isRef) {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight + 2, 240) + 'px';
+    }
+  };
+  const submit = async () => {
+    const text = input.value;
+    if (!text.trim()) return;
+    const res = await M.capture(page, text);
+    if (!res) {
+      toast('Type something after the shortcut', { ms: 2200 });
+      return;
+    }
+    input.value = '';
+    update();
+    const rec = res.item || res.note;
+    done(isRef ? 'Note added' : 'Added');
+    landed(res.sectionId, rec.id);
+    if (res.item) offerContact(page, res.item);
+  };
+  input.addEventListener('input', update);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      if (isRef && (e.shiftKey || isTouch())) return; // new line in a note
+      e.preventDefault();
+      submit();
+    } else if (e.key === 'Escape') {
+      if (input.value) input.value = '';
+      update();
+      input.blur();
+    }
+  });
+  add.addEventListener('click', () => {
+    submit();
+    input.focus();
+  });
+  update();
+  return el('div', { class: 'capture' }, el('div', { class: 'cap-row' }, input, add), pill);
+}
+
+// The first time a call goes to someone who isn't in Contacts, offer to add a number.
+function offerContact(page, item) {
+  const s = item.sectionId && store.get(item.sectionId);
+  if (!s || s.key !== 'phone') return;
+  if (M.contactFor(item.title)) return;
+  const name = guessName(item.title);
+  if (!name || ui.dismissedNames[name.toLowerCase()]) return;
+  const box = $(`.page[data-page="${page}"] .contact-prompt`);
+  box.innerHTML = '';
+  const tel = el('input', { class: 'field small', type: 'tel', placeholder: 'Number', 'aria-label': `Number for ${name}` });
+  const close = () => {
+    box.hidden = true;
+    box.innerHTML = '';
+  };
+  const save = async () => {
+    if (!tel.value.trim()) return;
+    await M.saveContact({ name, phone: tel.value });
+    close();
+    done(`Saved ${name}'s number`);
+  };
+  tel.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      save();
+    }
+  });
+  box.append(
+    el('span', {}, `Add a number for ${name}?`),
+    tel,
+    el('button', { class: 'btn small primary', onclick: save }, 'Save'),
+    el('button', { class: 'btn small', onclick: () => { close(); contactEditor({ name }); } }, 'More'),
+    el('a', { class: 'btn small', href: googleUrl(item.title), target: '_blank', rel: 'noopener noreferrer' }, 'Google'),
+    el('button', { class: 'link-btn', onclick: () => { ui.dismissedNames[name.toLowerCase()] = true; persist(); close(); } }, 'Not now')
+  );
+  box.hidden = false;
+}
+
+// ---------- page switching (phone) ----------
+
+function setCurrent(page, scroll = false) {
+  ui.currentPage = page;
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+  if (scroll && isPhone()) {
+    const pagesEl = $('#pages');
+    const i = PAGES.indexOf(page);
+    pagesEl.scrollTo({ left: i * pagesEl.clientWidth, behavior: 'smooth' });
+  }
+}
+
+function focusCapture(page = ui.currentPage) {
+  const input = $(`.page[data-page="${page}"] .cap-input`);
+  if (!input) return;
+  if (ui.focusOnly) {
+    ui.focusOnly = false;
+    persist();
+    render();
+  }
+  input.focus();
+}
+
+// ---------- header ----------
+
+function headerMenu(anchor) {
+  openMenu(anchor, [
+    { label: 'Contacts', onClick: openContacts },
+    { label: 'Shortcuts', onClick: openShortcuts },
+    { label: 'Settings, sync and export', onClick: openSettings },
+    store.canUndo() ? { label: `Undo: ${store.lastUndoLabel()}`, onClick: doUndo } : null,
+  ]);
+}
+
+function drawSync() {
+  const dot = $('#sync-dot');
+  const s = sync.state;
+  const on = sync.enabled();
+  const cls = !on ? 'off' : s.status === 'idle' ? 'ok' : s.status === 'syncing' ? 'busy' : s.status === 'reconnect' ? 'warn' : 'pending';
+  dot.className = 'sync-dot ' + cls;
+  dot.title = !on ? 'Not syncing (local only)' : { idle: 'Synced', syncing: 'Syncing…', reconnect: 'Sign-in lapsed', offline: 'Offline, saved on this device', error: 'Will retry' }[s.status] || '';
+  const banner = $('#banner');
+  banner.hidden = !(on && s.status === 'reconnect');
+}
+
+// ---------- keyboard ----------
+
+function onKey(e) {
+  const typing = isTyping(e.target);
+  if (e.key === 'Escape') {
+    if (closeMenus()) return;
+    if (closeScreen()) return;
+    const search = $('#search');
+    if (search.value || document.activeElement === search) {
+      search.value = '';
+      search.blur();
+      showResults(false);
+      return;
+    }
+    if (typing) return;
+    cancelDrag();
+    closePanel();
+    return;
+  }
+  if (typing) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    doUndo();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (menuIsOpen()) return;
+  if (e.key === '/') {
+    e.preventDefault();
+    $('#search').focus();
+    return;
+  }
+  const onControl = e.target && e.target.closest?.('button, a, input, select, label, [role="button"], [tabindex="0"], .step-text, .title-display, .body-display');
+  if (e.key === 'Tab' && !e.shiftKey && ui.tabJump && !onControl && !isPanelOpen()) {
+    e.preventDefault();
+    focusCapture();
+    return;
+  }
+  if (e.key === ' ' && ui.spaceJump && !onControl && !isPanelOpen()) {
+    e.preventDefault();
+    focusCapture();
+  }
+}
+
+// ---------- search ----------
+
+function showResults(on) {
+  $('#results').hidden = !on;
+  document.body.classList.toggle('searching', on);
+}
+
+// ---------- boot ----------
+
+function buildLayout() {
+  const app = $('#app');
+  app.innerHTML = '';
+  const search = el('input', { id: 'search', type: 'search', placeholder: 'Search  /', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search everything' });
+  const header = el(
+    'header',
+    { class: 'topbar' },
+    el('div', { class: 'brand' }, 'Notes'),
+    el('div', { class: 'search-wrap' }, search),
+    el('span', { id: 'sync-dot', class: 'sync-dot off', role: 'img', 'aria-label': 'Sync status' }),
+    el('button', { id: 'menu-btn', class: 'icon-btn', 'aria-label': 'Menu', title: 'Menu' }, '☰')
+  );
+  const banner = el('button', { id: 'banner', class: 'banner', hidden: true }, 'Sync paused. Tap to reconnect.');
+  const tabs = el('nav', { class: 'tabs', 'aria-label': 'Pages' }, ...PAGES.map((p) => el('button', { dataset: { page: p }, class: p === 'personal' ? 'active' : '' }, PAGE_NAMES[p])));
+  const focus = el('section', { id: 'focus', class: 'focus-strip', hidden: true, 'aria-label': 'Focus' });
+  const results = el('div', { id: 'results', class: 'results', hidden: true });
+  const pages = el(
+    'main',
+    { id: 'pages', class: 'pages' },
+    ...PAGES.map((p) =>
+      el('section', { class: 'page', dataset: { page: p }, 'aria-label': PAGE_NAMES[p] }, el('h2', { class: 'col-title' }, PAGE_NAMES[p]), captureBar(p), el('div', { class: 'contact-prompt', hidden: true }), el('div', { class: 'list' }))
+    )
+  );
+  app.append(header, banner, tabs, focus, results, pages, el('div', { id: 'panel', class: 'panel', 'aria-live': 'polite' }));
+
+  search.addEventListener('input', () => {
+    const on = !!search.value.trim();
+    showResults(on);
+    if (on) renderSearch(results, search.value);
+  });
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const first = results.querySelector('.result');
+      if (first) first.click();
+    }
+  });
+  $('#menu-btn').addEventListener('click', (e) => headerMenu(e.currentTarget));
+  banner.addEventListener('click', () => sync.connect());
+  tabs.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-page]');
+    if (b) setCurrent(b.dataset.page, true);
+  });
+  pages.addEventListener(
+    'scroll',
+    () => {
+      if (!isPhone()) return;
+      const i = Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth));
+      const p = PAGES[Math.max(0, Math.min(2, i))];
+      if (p !== ui.currentPage) setCurrent(p);
+    },
+    { passive: true }
+  );
+  // On a computer, the column you last touched is the "current page".
+  pages.addEventListener('focusin', (e) => {
+    const p = e.target.closest('.page')?.dataset.page;
+    if (p && !isPhone()) setCurrent(p);
+  });
+  pages.addEventListener('pointerdown', (e) => {
+    const p = e.target.closest('.page')?.dataset.page;
+    if (p && !isPhone()) setCurrent(p);
+  });
+  bindListEvents(pages);
+  bindListEvents(focus);
+  bindDrag(pages);
+  document.addEventListener('keydown', onKey);
+}
+
+export async function boot() {
+  await store.load();
+  await M.seedDefaults();
+  await M.processTickler();
+  buildLayout();
+  setRender(render);
+  setOpenDetail((id, opts) => openPanel(id, opts));
+  store.on(() => render());
+  sync.onState(() => drawSync());
+  renderNow();
+  sync.start();
+  // Tickler dates are checked whenever the app comes back into view, and each minute.
+  const tick = () => M.processTickler();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') tick();
+  });
+  setInterval(tick, 60000);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
