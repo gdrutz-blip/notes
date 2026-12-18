@@ -266,7 +266,7 @@ async function runSync() {
   }
 
   // 2. Upload images that only exist on this device; trash deleted ones.
-  await pushImages(folderId);
+  const imageFailures = await pushImages(folderId);
 
   // 3. Upload this device's file if anything changed here.
   if (await db.getMeta('dirty', true)) {
@@ -290,11 +290,13 @@ async function runSync() {
     if (store.writeSeq === seqAtStart) await db.setMeta('dirty', false);
     else again = true;
   }
+  if (imageFailures) throw new Error(`${imageFailures} picture${imageFailures > 1 ? 's' : ''} didn't upload yet`);
 }
 
 async function pushImages(folderId) {
   const trashed = (await db.getMeta('trashedImages')) || {};
   let pending = 0;
+  let failed = 0;
   for (const r of store.allRaw()) {
     if (r.type !== 'image') continue;
     if (r.deleted) {
@@ -304,6 +306,11 @@ async function pushImages(folderId) {
           await api('PATCH', `${API}/files/${live}`, { body: JSON.stringify({ trashed: true }), headers: { 'Content-Type': 'application/json' } });
         } catch (e) {
           if (e instanceof AuthError) throw e;
+          // Already gone from Drive is fine. Anything else: try again next sync.
+          if (!/ 404$/.test(e.message)) {
+            failed++;
+            continue;
+          }
         }
         trashed[r.id] = true;
         await db.setMeta('trashedImages', trashed);
@@ -321,12 +328,22 @@ async function pushImages(folderId) {
     pending++;
     const meta = { name: `image-${r.id}`, parents: [folderId], appProperties: { notesKind: 'image', image: r.id } };
     const mp = multipart(meta, blob, r.mime || blob.type || 'image/jpeg');
-    const f = await api('POST', `${UPLOAD}/files?uploadType=multipart&fields=id`, mp);
+    let f;
+    try {
+      f = await api('POST', `${UPLOAD}/files?uploadType=multipart&fields=id`, mp);
+    } catch (e) {
+      // Sign-in problems and being offline stop the whole sync. Any other
+      // failure skips this picture; the notes still sync and it retries soon.
+      if (e instanceof AuthError || e.message === 'offline') throw e;
+      failed++;
+      continue;
+    }
     const cur = store.getRaw(r.id);
     if (cur && !cur.deleted) await store.save({ ...cur, driveFileId: f.id }, null, { quiet: true });
     pending--;
   }
   setState({ pendingImages: pending });
+  return failed;
 }
 
 // Gets an image made on another device. Returns a Blob or null.

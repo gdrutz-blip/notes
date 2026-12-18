@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
-import { el, richText, fmtDate, todayStr, uid, PAGE_NAMES, debounce } from '../util.js';
+import { el, richText, fmtDate, todayStr, uid, PAGE_NAMES, debounce, mailtoHref } from '../util.js';
 import { attachListEditing, autoGrow, renderListText, toggleCheckLine } from './text.js';
 import { itemMenu, moveMenu, dueMenu, followUp, landed, done, complete, star } from './actions.js';
 import { openDialog, promptText, pickDate, closeMenus } from './menu.js';
@@ -193,13 +193,14 @@ function bodyEditor(rec, field, placeholder, hlq) {
     const r = store.get(rec.id) || rec;
     const ta = el('textarea', { class: 'body-input', spellcheck: 'true', autocapitalize: 'sentences', placeholder: field === 'body' ? 'Write here. "- " starts a bullet, "[] " a checkbox.' : 'Context, links, phone numbers… "- " starts a bullet.' });
     ta.value = r[field] || '';
-    const later = debounce(() => save(ta.value), 600);
+    const later = debounce(() => !closed && save(ta.value), 600);
     ta.addEventListener('input', later);
     attachListEditing(ta);
     let closed = false;
     const finish = async () => {
       if (closed) return;
       closed = true;
+      later.cancel();
       editing = false;
       await save(ta.value);
       if (current?.id === rec.id) show();
@@ -298,8 +299,14 @@ function stepsEditor(rec, hlq) {
     if (JSON.stringify(cur.steps || []) === JSON.stringify(steps)) return;
     await store.save({ ...cur, steps: structuredClone(steps) }, label, { quiet: true });
   };
-  const saveLater = debounce(() => save(), 500);
-  pending.push(() => save());
+  let dead = false; // set when the panel closes or redraws, so late timers can't save over an Undo
+  const saveLater = debounce(() => !dead && save(), 500);
+  pending.push(() => {
+    if (dead) return;
+    saveLater.cancel();
+    save();
+    dead = true;
+  });
 
   const drawSteps = (caretAt = 'end') => {
     redrawing = true;
@@ -325,6 +332,7 @@ function stepsEditor(rec, hlq) {
         input.addEventListener('blur', () => {
           if (redrawing) return;
           setTimeout(() => {
+            if (dead) return;
             if (active === s.id && !wrap.contains(document.activeElement)) {
               active = null;
               editing = false;
@@ -462,7 +470,7 @@ function contactBox(rec) {
     const num = (c.phone || '').replace(/[^\d+]/g, '');
     box.append(el('span', { class: 'contact-name' }, `👤 ${c.name}`));
     if (num) box.append(el('a', { class: 'btn small', href: `tel:${num}` }, 'Call'), el('a', { class: 'btn small', href: `sms:${num}` }, 'Text'));
-    if (c.email) box.append(el('a', { class: 'btn small', href: `mailto:${c.email}` }, 'Email'));
+    if (c.email) box.append(el('a', { class: 'btn small', href: mailtoHref(c.email) }, 'Email'));
     box.append(el('button', { class: 'link-btn', onclick: () => contactEditor(c) }, 'Edit contact'));
     if (c.note) box.append(el('div', { class: 'contact-note', html: richText(c.note) }));
   } else {
@@ -632,7 +640,7 @@ export function contactEditor(c = {}) {
   if (c.id) {
     const num = (c.phone || '').replace(/[^\d+]/g, '');
     if (num) links.append(el('a', { class: 'btn small', href: `tel:${num}` }, 'Call'), el('a', { class: 'btn small', href: `sms:${num}` }, 'Text'));
-    if (c.email) links.append(el('a', { class: 'btn small', href: `mailto:${c.email}` }, 'Email'));
+    if (c.email) links.append(el('a', { class: 'btn small', href: mailtoHref(c.email) }, 'Email'));
   }
   links.append(el('a', { class: 'btn small', href: googleUrl(c.name || ''), target: '_blank', rel: 'noopener noreferrer' }, 'Search Google'));
   body.append(links);

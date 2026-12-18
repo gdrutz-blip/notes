@@ -6,7 +6,7 @@ import * as db from '../db.js';
 import * as sample from '../sample.js';
 import * as exporter from '../exporter.js';
 import { search, where } from '../search.js';
-import { el, richText, PAGE_NAMES } from '../util.js';
+import { el, richText, PAGE_NAMES, mailtoHref } from '../util.js';
 import { ui, persist, render } from './state.js';
 import { openDetail, done } from './actions.js';
 import { contactEditor, googleUrl } from './detail.js';
@@ -100,7 +100,7 @@ export function openContacts() {
             el('button', { class: 'contact-main', onclick: () => contactEditor(c) }, el('b', {}, c.name), c.note ? el('span', { class: 'muted' }, c.note) : null),
             num ? el('a', { class: 'q-btn', href: `tel:${num}`, 'aria-label': `Call ${c.name}` }, '📞') : null,
             num ? el('a', { class: 'q-btn', href: `sms:${num}`, 'aria-label': `Text ${c.name}` }, '💬') : null,
-            c.email ? el('a', { class: 'q-btn', href: `mailto:${c.email}`, 'aria-label': `Email ${c.name}` }, '✉') : null
+            c.email ? el('a', { class: 'q-btn', href: mailtoHref(c.email), 'aria-label': `Email ${c.name}` }, '✉') : null
           )
         );
       }
