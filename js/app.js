@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '1.0.4';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -331,14 +331,15 @@ export async function boot() {
   await M.seedDefaults();
   await M.processTickler();
   buildLayout();
-  setRender(render);
+  setRender(render, renderNow);
   setOpenDetail((id, opts) => openPanel(id, opts));
   store.on(() => render());
   sync.onState(() => drawSync());
   renderNow();
   sync.start();
   // Tickler dates are checked whenever the app comes back into view, and each minute.
-  const tick = () => M.processTickler();
+  // Subsections that arrive from another device get folded into tasks too.
+  const tick = () => M.processTickler().then(() => M.foldSubsections());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') tick();
   });

@@ -1,5 +1,5 @@
 // UI-only state for this device (not synced): what's collapsed, which page
-// is current, which projects are expanded.
+// is current, which tasks have their subtasks hidden.
 const LS = 'notes.ui';
 
 function loadLS() {
@@ -21,7 +21,8 @@ export const ui = {
   currentPage: 'personal',
   tempOpen: new Set(), // sections opened briefly after something lands
   flash: new Set(),
-  expanded: new Set(), // projects expanded inline
+  collapsed: new Set(saved.collapsed || []), // tasks whose subtasks are hidden (open is the default)
+  shownEmpty: new Set(), // empty sections kept in view this session (just made, or being added to)
   dragging: false,
   inlineEdit: null, // { id, cancel } while a row's text is being edited in place
 };
@@ -29,7 +30,7 @@ export const ui = {
 export function persist() {
   localStorage.setItem(
     LS,
-    JSON.stringify({ open: ui.open, focusOnly: ui.focusOnly, spaceJump: ui.spaceJump, tabJump: ui.tabJump, dismissedNames: ui.dismissedNames })
+    JSON.stringify({ open: ui.open, focusOnly: ui.focusOnly, spaceJump: ui.spaceJump, tabJump: ui.tabJump, dismissedNames: ui.dismissedNames, collapsed: [...ui.collapsed] })
   );
 }
 
@@ -47,11 +48,17 @@ export function toggleOpen(id) {
 }
 
 let renderFn = () => {};
-export function setRender(fn) {
+let renderNowFn = () => {};
+export function setRender(fn, nowFn) {
   renderFn = fn;
+  renderNowFn = nowFn || fn;
 }
 export function render() {
   renderFn();
+}
+// Redraws straight away (used when a new blank line has to sit next to something just saved).
+export function renderSync() {
+  renderNowFn();
 }
 
 // Opens a section for a moment and makes it flash, so I can see where something landed.

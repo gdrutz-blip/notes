@@ -43,27 +43,99 @@ export function defaultSections() {
     sec('d-personal-errands', P, 'Errands', 3, { key: 'errands' }),
     sec('d-personal-waiting', P, 'Waiting on', 4, { key: 'waiting' }),
     sec('d-personal-someday', P, 'Someday/Maybe', 5, { key: 'someday' }),
-    sec('d-personal-someday-house', P, 'House', 1, { parentId: 'd-personal-someday' }),
-    sec('d-personal-someday-reading', P, 'Reading', 2, { parentId: 'd-personal-someday' }),
-    sec('d-personal-someday-shopping', P, 'Shopping', 3, { parentId: 'd-personal-someday' }),
     sec('d-personal-shopping', P, 'Shopping', 6, { key: 'shopping' }),
-    sec('d-personal-shopping-costco', P, 'Costco', 1, { parentId: 'd-personal-shopping' }),
-    sec('d-personal-shopping-grocery', P, 'Grocery', 2, { parentId: 'd-personal-shopping' }),
-    sec('d-personal-shopping-dollar', P, 'Dollar store', 3, { parentId: 'd-personal-shopping' }),
-    sec('d-personal-shopping-amazon', P, 'Amazon', 4, { parentId: 'd-personal-shopping' }),
     sec('d-personal-deb', P, '@Deb', 7),
     sec('d-teaching-phone', T, 'Phone', 1, { key: 'phone' }),
     sec('d-teaching-computer', T, 'Computer', 2, { key: 'computer' }),
     sec('d-teaching-waiting', T, 'Waiting on', 3, { key: 'waiting' }),
     sec('d-teaching-someday', T, 'Someday/Maybe', 4, { key: 'someday' }),
-    sec('d-teaching-someday-po', T, 'Next purchase order', 1, { parentId: 'd-teaching-someday' }),
     sec('d-teaching-deedra', T, '@Deedra', 5),
     { id: 'setting-shortcuts', type: 'setting', value: DEFAULT_SHORTCUTS },
   ];
 }
 
 export async function seedDefaults() {
-  return store.seed(defaultSections());
+  const n = await store.seed(defaultSections());
+  await foldSubsections();
+  return n;
+}
+
+// Subsections are gone: a task with subtasks does that job now. Each subsection becomes a
+// task in its parent section, and its plain items become that task's subtasks. Items with
+// more to them (a note, dates, steps, follow-ups, pictures, a star) move up to the parent
+// section as their own tasks, so nothing is lost. Reference notes move up and keep the
+// subsection's name as a tag. An empty built-in subsection is just removed.
+// Ids are fixed, so two devices doing this agree.
+const plainItem = (i) =>
+  !i.done && !(i.note || '').trim() && !(i.steps || []).length && !i.due && !i.showOn && !(i.followUps || []).length && !(i.images || []).length && !i.starred && !i.resurfaced;
+
+export async function foldSubsections() {
+  const subs = store.all('section').filter((x) => x.parentId);
+  if (!subs.length) return 0;
+  const top = (x) => {
+    let cur = x;
+    for (let k = 0; k < 10 && cur?.parentId; k++) cur = store.get(cur.parentId);
+    return cur && !cur.parentId ? cur : null;
+  };
+  const out = new Map();
+  const put = (rec) => out.set(rec.id, rec);
+  const latest = (id) => out.get(id) || store.get(id);
+  const subIds = new Set(subs.map((x) => x.id));
+  for (const sub of subs.slice().sort(byOrder)) {
+    const parent = top(sub);
+    const parentId = parent ? parent.id : null;
+    const page = sub.page;
+    if (page === 'reference') {
+      const tag = sub.name.replace(/^@/, '').trim().toLowerCase().replace(/\s+/g, '-');
+      for (const n of store.all('note').filter((x) => x.sectionId === sub.id)) {
+        const tags = n.tags || [];
+        put({ ...n, sectionId: parentId, tags: tag && !tags.includes(tag) ? [...tags, tag] : tags });
+      }
+    } else {
+      const inSub = store.all('item').filter((i) => i.sectionId === sub.id).sort(byOrder);
+      const taskId = 'f-' + sub.id;
+      const existing = latest(taskId);
+      // An untouched built-in subsection with nothing in it simply goes.
+      if (!inSub.length && !existing && sub.rev === '0') {
+        put(store.tombstone(sub));
+        continue;
+      }
+      const task = existing || {
+        id: taskId,
+        type: 'item',
+        page,
+        sectionId: parentId,
+        title: sub.name.replace(/^@/, ''),
+        note: '',
+        steps: [],
+        followUps: [],
+        order: (parentId ? Math.min(0, ...activeItems(page, parentId).map((i) => i.order ?? 0)) : topOrder(page, null)) - 1 + (sub.order || 0) / 100,
+        done: false,
+      };
+      const steps = [...(task.steps || [])];
+      let after = task.order;
+      for (const i of inSub) {
+        if (plainItem(i)) {
+          if (!steps.some((st) => st.id === 'f-' + i.id)) steps.push({ id: 'f-' + i.id, text: i.title, level: 0, done: false });
+          put(store.tombstone(i));
+        } else {
+          after += 0.001;
+          put({ ...i, sectionId: parentId, order: i.done ? i.order : after });
+        }
+      }
+      put({ ...task, steps });
+    }
+    put(store.tombstone(sub));
+  }
+  // Anything else still pointing at a removed subsection goes to its parent.
+  for (const r of [...store.all('item'), ...store.all('note')]) {
+    if (subIds.has(r.sectionId) && !out.has(r.id)) {
+      const sub = store.get(r.sectionId);
+      put({ ...r, sectionId: top(sub)?.id || null });
+    }
+  }
+  await store.save([...out.values()]);
+  return subs.length;
 }
 
 // ---------- queries ----------
@@ -226,6 +298,17 @@ export function matchSection(page, token, rest = '') {
   return { section: best, consumed: consumed ? rest.slice(0, consumed.length) : '' };
 }
 
+// A task on this page whose title starts with the word after @ (exact match first,
+// then tasks that already have subtasks).
+export function matchTask(page, token) {
+  const tok = norm(token);
+  if (!tok) return null;
+  const cands = store.all('item').filter((i) => i.page === page && !i.done && norm(i.title || '').startsWith(tok));
+  if (!cands.length) return null;
+  const score = (i) => (norm(i.title) === tok ? 0 : 2) + ((i.steps || []).length ? 0 : 1);
+  return cands.sort((a, b) => score(a) - score(b) || byOrder(a, b))[0];
+}
+
 // Works out where a line of text goes and what its title is.
 // Returns { title, dest, label } where dest is
 //   { page, sectionId: null }              top of the page
@@ -241,6 +324,11 @@ export function parseLine(page, text) {
     const token = m[1];
     let rest = m[2] || '';
     const found = matchSection(page, token, rest);
+    const task = page !== 'reference' ? matchTask(page, token) : null;
+    // "@Costco milk" adds a subtask to the task called Costco, unless a section matches better.
+    if (task && (!found || (norm(task.title) === norm(token) && norm(found.section.name) !== norm(token)))) {
+      return { title: rest, dest: { page, itemId: task.id }, label: `→ ${task.title} (subtask)`, prefixed: true };
+    }
     if (found) {
       if (found.consumed) rest = rest.slice(found.consumed.length).replace(/^\s+/, '');
       return { title: rest, dest: { page, sectionId: found.section.id }, label: `→ ${sectionLabel(found.section)}`, prefixed: true };
@@ -353,6 +441,13 @@ export async function capture(page, text) {
     await store.save([...created, note], 'Add note');
     return { note, sectionId, newSection: created[0] || null };
   }
+  const head = parseLine(page, text.split('>>')[0]);
+  if (head.dest.itemId) {
+    const step = await addStep(head.dest.itemId, head.title);
+    if (!step) return null;
+    const item = store.get(head.dest.itemId);
+    return { item, step, sectionId: item.sectionId || null, newSection: null };
+  }
   const b = buildItem(page, text);
   if (!b) return null;
   // Keep a newly created section from colliding in order with the item list.
@@ -389,6 +484,17 @@ export async function setTitle(id, text) {
   const title = parsed.title.trim();
   if (!title) return { moved: false };
   const followUps = [...(cur.followUps || []), ...extraFollow];
+  if (parsed.dest.itemId) {
+    // "@Costco milk": a plain task becomes a subtask of Costco. Anything with more to it
+    // (or the task itself) just keeps the new title.
+    const target = store.get(parsed.dest.itemId);
+    if (target && target.id !== cur.id && plainItem({ ...cur, followUps })) {
+      await store.save([{ ...target, steps: [...(target.steps || []), newStep(title)] }, store.tombstone(cur)], 'Make subtask');
+      return { moved: true, sectionId: target.sectionId || null, intoTask: target.title, intoId: target.id };
+    }
+    if (title !== cur.title || extraFollow.length) await store.save({ ...cur, title: main.trim(), followUps }, 'Edit item');
+    return { moved: false };
+  }
   if (parsed.prefixed) {
     const { sectionId, created } = resolveDest(parsed.dest);
     const moved = sectionId !== cur.sectionId;
@@ -665,6 +771,59 @@ export async function placeSection(id, beforeId = null, afterId = null) {
 }
 
 // ---------- steps (projects) ----------
+
+// Put a new task just below another one, in the same section (Ctrl+Enter).
+// A prefix in the text ("e milk") still sends it to that section instead.
+export async function addItemAfter(afterId, text) {
+  const ref = store.get(afterId);
+  if (!ref || (ref.type !== 'item' && ref.type !== 'note') || !text || !text.trim()) return null;
+  // Only "@name" moves it elsewhere; letter shortcuts don't apply when adding in place.
+  if (/^\s*@\S/.test(text)) return capture(ref.page, text);
+  const parts = text.split('>>').map((x) => x.trim());
+  const title = ref.type === 'note' ? text.trim() : parts.shift();
+  if (!title) return null;
+  const sid = ref.type === 'note' ? ref.sectionId || null : effectiveSection(ref);
+  const rec = ref.type === 'note' ? newNoteRec(sid, title) : newItem(ref.page, sid, title, { followUps: parts.filter(Boolean) });
+  const list = ref.type === 'note' ? notesIn(sid) : activeItems(ref.page, sid);
+  const k = list.findIndex((r) => r.id === afterId);
+  const next = k >= 0 ? list[k + 1] : null;
+  rec.order = next ? ((ref.order ?? 0) + (next.order ?? 0)) / 2 : (ref.order ?? 0) + 1;
+  await store.save(rec, ref.type === 'note' ? 'Add note' : 'Add item');
+  return ref.type === 'note' ? { note: rec, sectionId: sid } : { item: rec, sectionId: sid };
+}
+
+function newNoteRec(sectionId, title) {
+  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body: '', tags: [], images: [], order: topOrder('reference', sectionId, 'note') };
+}
+
+// Quick add from a section's + button: lands at the top of that section
+// (sectionId null is the To Do group). A shortcut prefix still wins.
+export async function addToSection(page, sectionId, text) {
+  if (!text || !text.trim()) return null;
+  // Only "@name" moves it elsewhere; letter shortcuts don't apply when adding in place.
+  if (/^\s*@\S/.test(text)) return capture(page, text);
+  const sid = sectionId && store.get(sectionId) ? sectionId : null;
+  if (page === 'reference') {
+    const note = newNoteRec(sid, text.trim());
+    await store.save(note, 'Add note');
+    return { note, sectionId: sid };
+  }
+  const parts = text.split('>>').map((x) => x.trim());
+  const title = parts.shift();
+  if (!title) return null;
+  const item = newItem(page, sid, title, { followUps: parts.filter(Boolean) });
+  await store.save(item, 'Add item');
+  return { item, sectionId: sid };
+}
+
+// Add a subtask to the end of a task (Ctrl+Shift+Enter).
+export async function addStep(itemId, text) {
+  const cur = store.get(itemId);
+  if (!cur || cur.type !== 'item' || !text || !text.trim()) return null;
+  const st = newStep(text.trim());
+  await updateItem(itemId, { steps: [...(cur.steps || []), st] }, 'Add subtask');
+  return st;
+}
 
 export function newStep(text = '', level = 0) {
   return { id: uid('t'), text, level, done: false };

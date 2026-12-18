@@ -232,7 +232,7 @@ export function openSettings() {
         el('p', { class: 'muted' }, 'When you are not typing in a box, these jump to the capture bar of the page you are on. Try both, then keep the one you like.'),
         cbx('Space jumps to the capture bar', 'spaceJump'),
         cbx('Tab jumps to the capture bar (Tab again moves to the next page)', 'tabJump'),
-        el('p', { class: 'muted small' }, '/ search · Esc close or clear · Ctrl+Z undo · Enter next item or step · Tab and Shift+Tab indent steps')
+        el('p', { class: 'muted small' }, '/ search · Esc close or clear · Ctrl+Z undo · Enter next item or step · Tab and Shift+Tab indent steps · While editing an item: Ctrl+Enter new item below, Ctrl+Shift+Enter new subtask · + on a section heading adds to it')
       )
     );
 
