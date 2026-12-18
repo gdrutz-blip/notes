@@ -2,8 +2,9 @@
 import * as store from '../store.js';
 import * as M from '../model.js';
 import { el, richText, fmtDate, todayStr, PAGE_NAMES } from '../util.js';
+import { autoGrow } from './text.js';
 import { ui, isOpen, toggleOpen, render } from './state.js';
-import { itemMenu, sectionMenu, openDetail, complete, newSection, clearDone, done, star } from './actions.js';
+import { itemMenu, sectionMenu, openDetail, complete, newSection, clearDone, done, landed, star } from './actions.js';
 
 // ---------- rows ----------
 
@@ -102,10 +103,10 @@ function sectionBlock(s, t) {
   if (!count) classes.push('empty');
   if (ui.flash.has(s.id)) classes.push('flash');
   if (s.parentId) classes.push('sub');
-  const block = el('div', { class: classes.join(' '), dataset: { sectionId: s.id, page: s.page } });
+  const block = el('div', { class: classes.join(' '), dataset: { sectionId: s.id, page: s.page, parentId: s.parentId || '' } });
   const head = el(
     'div',
-    { class: 'sec-head', dataset: { drop: 'section', sectionId: s.id, page: s.page } },
+    { class: 'sec-head sec-drag', title: 'Drag to reorder', dataset: { drop: 'section', sectionId: s.id, page: s.page } },
     el(
       'button',
       { class: 'sec-toggle', 'aria-expanded': String(open) },
@@ -207,6 +208,56 @@ export function renderFocus(box) {
 
 // ---------- events (delegated) ----------
 
+const DOUBLE_MS = 400;
+let lastTap = { id: null, t: 0 };
+
+// Edit a row's text in place. Enter or clicking away saves, Esc cancels.
+// Prefixes work here too ("e milk" moves it to Errands, "A >> B" adds a follow-up).
+export function startInlineEdit(row, rec) {
+  if (ui.inlineEdit) {
+    if (ui.inlineEdit.id === rec.id) return;
+    ui.inlineEdit.finish(true);
+  }
+  const titleEl = row.querySelector('.row-title');
+  if (!titleEl) return;
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': 'Edit text' });
+  ta.value = rec.title || '';
+  titleEl.replaceWith(ta);
+  row.classList.add('editing');
+  let finished = false;
+  const finish = async (save) => {
+    if (finished) return;
+    finished = true;
+    if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
+    const v = ta.value.replace(/\n/g, ' ').trim();
+    if (save && v && v !== rec.title && store.get(rec.id)) {
+      if (rec.resurfaced) await M.clearResurfaced(rec.id);
+      const res = await M.setTitle(rec.id, v);
+      if (res?.moved) {
+        const s = res.sectionId && store.get(res.sectionId);
+        done(`Moved to ${s ? M.sectionLabel(s) : 'top'}`);
+        landed(res.sectionId, rec.id);
+      }
+    }
+    render();
+  };
+  ui.inlineEdit = { id: rec.id, finish, cancel: () => finish(false) };
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(false);
+    }
+  });
+  ta.addEventListener('blur', () => finish(true));
+  autoGrow(ta);
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
+}
+
 export function bindListEvents(root) {
   root.addEventListener('click', async (e) => {
     const target = e.target;
@@ -253,6 +304,7 @@ export function bindListEvents(root) {
       return;
     }
     const tog = target.closest('.sec-toggle');
+    if (tog && ui.dragging) return; // the end of a section drag isn't a tap
     if (tog) {
       const sec = tog.closest('.sec');
       const key = sec.dataset.sectionId || tog.dataset.block;
@@ -278,9 +330,21 @@ export function bindListEvents(root) {
       return;
     }
     if (row && id && !ui.dragging) {
+      // Double click (or double tap): the full detail panel with every option.
+      const now = Date.now();
+      if (lastTap.id === id && now - lastTap.t < DOUBLE_MS) {
+        lastTap = { id: null, t: 0 };
+        ui.inlineEdit?.cancel();
+        const rec = store.get(id);
+        if (rec?.resurfaced) await M.clearResurfaced(id);
+        openDetail(id);
+        return;
+      }
+      lastTap = { id, t: now };
+      if (target.closest('.inline-edit')) return; // placing the cursor while editing
+      // Single click: edit the text right in the list.
       const rec = store.get(id);
-      if (rec?.resurfaced) await M.clearResurfaced(id);
-      openDetail(id);
+      if (rec && (rec.type === 'item' || rec.type === 'note')) startInlineEdit(row, rec);
     }
   });
   root.addEventListener('change', (e) => {

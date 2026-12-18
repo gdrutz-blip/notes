@@ -225,13 +225,23 @@ body.dragging .drop-hint { display: inline; }
   box-shadow: var(--shadow); border-radius: 8px; transform: rotate(1deg);
 }
 .drag-src { opacity: 0.35; }
+.sec.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.sec.drop-after { box-shadow: 0 3px 0 var(--accent); }
+body.dragging-section .sec-body { pointer-events: none; }
+@media (pointer: fine) { .sec-drag .sec-toggle { cursor: grab; } body.dragging-section, body.dragging-section * { cursor: grabbing !important; } }
+.sec-ghost { padding: 2px 6px; }
+.inline-edit {
+  display: block; width: 100%; font: inherit; color: inherit; line-height: inherit; border: 1px solid var(--accent); border-radius: 6px;
+  padding: 2px 6px; margin: -3px 0; background: var(--surface); resize: none; outline: none; overflow: hidden;
+}
+.row.editing { background: var(--surface); }
 .drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .drop-into { background: var(--accent-soft) !important; outline: 2px dashed var(--accent); outline-offset: -2px; }
 body.dragging { user-select: none; -webkit-user-select: none; }
 /* Phones: press and hold on a row starts a drag, not text selection or the copy menu. */
 @media (pointer: coarse) {
-  .row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  .row, .sec-head { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 }
 body.dragging .top-group { min-height: 34px; outline: 1px dashed var(--border); outline-offset: -1px; }
 

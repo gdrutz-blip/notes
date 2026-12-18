@@ -1,4 +1,5 @@
 // Drag to reorder. Mouse: press and move. Touch: press and hold, then move.
+// Sections drag by their heading, among the sections at the same level.
 // On a phone, dragging stays within the page you're on (use Move to go
 // between pages). On a computer, items can go between columns and into
 // empty sections, which show up as drop zones while dragging.
@@ -13,7 +14,19 @@ let drag = null; // { id, kind, page, ghost, startX, startY, target }
 let hoverTimer = null;
 let hoverKey = null;
 
-function startDrag(row, x, y) {
+// What a press can grab: a row, or a section's heading (not its ⋯ button).
+function grabbable(target) {
+  if (target.closest('.sec-more, .inline-edit')) return null;
+  const head = target.closest('.sec-head.sec-drag');
+  if (head) return head;
+  const row = target.closest('.row[data-id]');
+  if (!row || target.closest('input, button, a, textarea, .proj-toggle') || row.closest('.focus-strip')) return null;
+  return row;
+}
+
+function startDrag(node, x, y) {
+  if (node.classList.contains('sec-head')) return startSectionDrag(node, x, y);
+  const row = node;
   const rec = store.get(row.dataset.id);
   if (!rec || rec.done) return false;
   if (rec.type === 'item' && M.isTickled(rec)) return false;
@@ -32,6 +45,40 @@ function startDrag(row, x, y) {
   return true;
 }
 
+function startSectionDrag(head, x, y) {
+  if (ui.inlineEdit) return false;
+  const block = head.closest('.sec[data-section-id]');
+  const rec = block && store.get(block.dataset.sectionId);
+  if (!rec) return false;
+  const rect = head.getBoundingClientRect();
+  const ghost = head.cloneNode(true);
+  ghost.classList.add('drag-ghost', 'sec-ghost');
+  ghost.style.width = rect.width + 'px';
+  ghost.style.left = rect.left + 'px';
+  ghost.style.top = rect.top + 'px';
+  document.body.append(ghost);
+  drag = { id: rec.id, kind: 'section', page: rec.page, parentId: rec.parentId || '', ghost, dx: x - rect.left, dy: y - rect.top, target: null, phone: isPhone() };
+  block.classList.add('drag-src');
+  ui.dragging = true;
+  document.body.classList.add('dragging', 'dragging-section');
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* ignore */ }
+  return true;
+}
+
+// While a section is dragged: find the sibling section under the pointer.
+function moveSectionDrag(under, y) {
+  let n = under.closest('.sec[data-section-id]');
+  while (n && (n.dataset.page !== drag.page || (n.dataset.parentId || '') !== drag.parentId)) {
+    n = n.parentElement?.closest('.sec[data-section-id]') || null;
+  }
+  if (!n || n.dataset.sectionId === drag.id) return;
+  const head = n.querySelector(':scope > .sec-head') || n;
+  const r = head.getBoundingClientRect();
+  const before = y < r.top + r.height / 2;
+  n.classList.add(before ? 'drop-before' : 'drop-after');
+  drag.target = { beforeId: before ? n.dataset.sectionId : null, afterId: before ? null : n.dataset.sectionId };
+}
+
 function clearIndicator() {
   document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
 }
@@ -46,6 +93,7 @@ function moveDrag(x, y) {
   clearIndicator();
   drag.target = null;
   if (!under) return;
+  if (drag.kind === 'section') return moveSectionDrag(under, y);
   const pageEl = under.closest('.page');
   const page = pageEl?.dataset.page;
   if (!page) return;
@@ -93,13 +141,16 @@ async function endDrag(commit = true) {
   d.ghost.remove();
   clearIndicator();
   document.querySelectorAll('.drag-src').forEach((n) => n.classList.remove('drag-src'));
-  document.body.classList.remove('dragging');
+  document.body.classList.remove('dragging', 'dragging-section');
   ui.tempOpen.clear();
   // Keep ui.dragging true for a moment so the drop doesn't count as a tap.
   setTimeout(() => {
     ui.dragging = false;
   }, 50);
-  if (commit && d.target) {
+  if (commit && d.target && d.kind === 'section') {
+    const res = await M.placeSection(d.id, d.target.beforeId, d.target.afterId);
+    if (res?.length) done('Section moved');
+  } else if (commit && d.target) {
     const t = d.target;
     await M.placeAt(d.id, t.page, t.sectionId, t.beforeId, t.afterId);
     if (t.page !== d.page) done(t.page === 'reference' ? 'Moved to Reference as a note' : 'Moved');
@@ -114,9 +165,9 @@ export function bindDrag(root) {
   let pending = null;
   root.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    const row = e.target.closest('.row[data-id]');
-    if (!row || e.target.closest('input, button, a, textarea, .proj-toggle') || row.closest('.focus-strip')) return;
-    pending = { row, x: e.clientX, y: e.clientY };
+    const node = grabbable(e.target);
+    if (!node) return;
+    pending = { row: node, x: e.clientX, y: e.clientY };
   });
   document.addEventListener('mousemove', (e) => {
     if (pending && !drag) {
@@ -140,8 +191,8 @@ export function bindDrag(root) {
     'touchstart',
     (e) => {
       if (e.touches.length !== 1) return;
-      const row = e.target.closest('.row[data-id]');
-      if (!row || e.target.closest('input, button, a, textarea, .proj-toggle') || row.closest('.focus-strip')) return;
+      const row = grabbable(e.target);
+      if (!row) return;
       const t = e.touches[0];
       hold = { row, x: t.clientX, y: t.clientY, timer: setTimeout(() => {
         if (hold && startDrag(hold.row, hold.x, hold.y)) moveDrag(hold.x, hold.y);
@@ -176,7 +227,7 @@ export function bindDrag(root) {
   });
   root.addEventListener('touchcancel', () => endTouch(false));
   root.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('.row[data-id]') && (hold || drag)) e.preventDefault();
+    if (e.target.closest('.row[data-id], .sec-head') && (hold || drag)) e.preventDefault();
   });
 }
 
