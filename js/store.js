@@ -10,6 +10,7 @@ const listeners = new Set();
 const undoStack = [];
 let deviceId = null;
 let clock = { l: 0, c: 0 };
+const MAX_C = 36 ** 4 - 1;
 export let writeSeq = 0;
 
 export function getDeviceId() {
@@ -37,6 +38,12 @@ function newRev() {
     clock.c = 0;
   } else {
     clock.c += 1;
+    // The counter has 4 base-36 digits. If it ever fills, move the time on by 1 ms
+    // so revisions still sort correctly as text.
+    if (clock.c > MAX_C) {
+      clock.l += 1;
+      clock.c = 0;
+    }
   }
   return `${clock.l.toString(36).padStart(10, '0')}.${clock.c.toString(36).padStart(4, '0')}.${deviceId}`;
 }
@@ -45,7 +52,7 @@ function observeRev(rev) {
   if (!rev || rev[0] === '0' && rev.length < 5) return;
   const [l, c] = rev.split('.');
   const lt = parseInt(l, 36);
-  const ct = parseInt(c, 36) || 0;
+  const ct = Math.min(parseInt(c, 36) || 0, MAX_C);
   if (!isFinite(lt)) return;
   if (lt > clock.l) {
     clock.l = lt;

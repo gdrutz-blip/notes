@@ -91,10 +91,17 @@ function hl(text, q) {
 
 export function debounce(fn, ms) {
   let t;
-  return (...args) => {
+  const run = (...args) => {
     clearTimeout(t);
     t = setTimeout(() => fn(...args), ms);
   };
+  run.cancel = () => clearTimeout(t);
+  return run;
+}
+
+// A mailto: link that can't pick up extra fields (cc, body) from the address.
+export function mailtoHref(email) {
+  return 'mailto:' + encodeURIComponent(String(email).trim()).replace(/%40/g, '@');
 }
 
 export function el(tag, attrs = {}, ...children) {

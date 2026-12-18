@@ -229,6 +229,10 @@ body.dragging .drop-hint { display: inline; }
 .drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .drop-into { background: var(--accent-soft) !important; outline: 2px dashed var(--accent); outline-offset: -2px; }
 body.dragging { user-select: none; -webkit-user-select: none; }
+/* Phones: press and hold on a row starts a drag, not text selection or the copy menu. */
+@media (pointer: coarse) {
+  .row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+}
 body.dragging .top-group { min-height: 34px; outline: 1px dashed var(--border); outline-offset: -1px; }
 
 /* ---------- search results ---------- */
