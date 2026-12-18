@@ -19,8 +19,8 @@ export async function addSamples() {
   item('personal', 'd-personal-errands', 'Sample: return library books', { due: t });
   item('personal', 'd-personal-errands', 'Sample: pick up dry cleaning');
   item('personal', 'd-personal-waiting', 'Sample: refund from the store', { followUps: ['w sample check the bank statement'] });
-  item('personal', 'd-personal-shopping-costco', 'Sample: paper towels');
-  item('personal', 'd-personal-someday-reading', 'Sample: a novel someone recommended');
+  item('personal', 'd-personal-shopping', 'Sample Costco', { steps: [step('paper towels'), step('coffee')] });
+  item('personal', 'd-personal-someday', 'Sample: a novel someone recommended');
   item('personal', 'd-personal-computer', 'Sample: plan the weekend trip', {
     note: 'Ideas in https://example.com/trip-ideas\n- book by Friday\n- check the weather',
     steps: [step('Pick a place'), step('Compare two hotels', 1), step('Ask about pets', 1, { waitingOn: 'Sample Sam', waitingDate: t }), step('Book it')],
@@ -31,7 +31,7 @@ export async function addSamples() {
   item('teaching', null, 'Sample: photocopy the field trip form');
   item('teaching', 'd-teaching-computer', 'Sample: update the class website', { due: addDays(t, 2) });
   item('teaching', 'd-teaching-waiting', 'Sample: library booking confirmation');
-  item('teaching', 'd-teaching-someday-po', 'Sample: whiteboard markers for the next order');
+  item('teaching', 'd-teaching-someday', 'Sample: whiteboard markers for the next order');
   item('teaching', 'd-teaching-deedra', 'Sample: plan the joint gym activity');
   item('teaching', 'd-teaching-computer', 'Sample: build the next unit outline', {
     note: 'Use the planning template.',

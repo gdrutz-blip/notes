@@ -3,7 +3,7 @@ import * as store from '../store.js';
 import * as M from '../model.js';
 import { el, richText, fmtDate, todayStr, PAGE_NAMES, TOP_NAMES } from '../util.js';
 import { autoGrow } from './text.js';
-import { ui, isOpen, toggleOpen, render } from './state.js';
+import { ui, isOpen, toggleOpen, render, renderSync, persist } from './state.js';
 import { itemMenu, sectionMenu, openDetail, complete, newSection, clearDone, done, landed, star } from './actions.js';
 
 // ---------- rows ----------
@@ -40,8 +40,8 @@ export function itemRow(it, opts = {}) {
   if ((opts.tickler || it.done) && it.sectionId && store.get(it.sectionId)) meta.append(el('span', { class: 'muted' }, M.sectionLabel(store.get(it.sectionId))));
   if (it.due) meta.append(el('span', { class: 'date-label' + (it.due <= t && !it.done ? ' due' : '') }, fmtDate(it.due, t)));
   if (total) {
-    const open = ui.expanded.has(it.id);
-    meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide steps' : 'Show steps' }, `${open ? '▾' : '▸'} ${nDone}/${total}`));
+    const open = !ui.collapsed.has(it.id);
+    meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide subtasks' : 'Show subtasks' }, `${open ? '▾' : '▸'} ${nDone}/${total}`));
   }
   if ((it.followUps || []).length && !it.done) meta.append(el('span', { class: 'muted', title: 'Follow-ups appear when this is done' }, `» ${it.followUps.length}`));
   const waiting = (it.steps || []).filter((s) => s.waitingOn && !s.done);
@@ -55,7 +55,7 @@ export function itemRow(it, opts = {}) {
   row.append(main);
   row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, '⋯'));
   const frag = [row];
-  if (total && ui.expanded.has(it.id)) frag.push(stepsInline(it));
+  if (total && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
   return frag;
 }
 
@@ -100,7 +100,7 @@ function sectionBlock(s, t) {
   const count = M.sectionCount(s, t);
   const open = isOpen(s.id);
   const classes = ['sec'];
-  if (!count) classes.push('empty');
+  if (!count && !ui.shownEmpty.has(s.id)) classes.push('empty');
   if (ui.flash.has(s.id)) classes.push('flash');
   if (s.parentId) classes.push('sub');
   const block = el('div', { class: classes.join(' '), dataset: { sectionId: s.id, page: s.page, parentId: s.parentId || '' } });
@@ -114,6 +114,7 @@ function sectionBlock(s, t) {
       el('span', { class: 'sec-name' }, s.name),
       count ? el('span', { class: 'sec-count' }, `, ${count}`) : el('span', { class: 'sec-count drop-hint' }, ' (empty, drop here)')
     ),
+    addBtn(s.name),
     el('button', { class: 'more sec-more', 'aria-label': `${s.name} menu`, title: 'Section menu' }, '⋯')
   );
   block.append(head);
@@ -125,6 +126,11 @@ function sectionBlock(s, t) {
     block.append(body);
   }
   return block;
+}
+
+// The + on a section heading: adds a new line at the top of that section.
+function addBtn(name) {
+  return el('button', { class: 'sec-add', 'aria-label': `Add to ${name}`, title: `Add to ${name}` }, '+');
 }
 
 function virtualBlock(id, title, count, rows, extra = null) {
@@ -168,7 +174,8 @@ function topBlock(page, t) {
         el('span', { class: 'caret' }, open ? '▾' : '▸'),
         el('span', { class: 'sec-name' }, TOP_NAMES[page]),
         count ? el('span', { class: 'sec-count' }, `, ${count}`) : null
-      )
+      ),
+      addBtn(TOP_NAMES[page])
     )
   );
   if (open) {
@@ -235,7 +242,29 @@ export function renderFocus(box) {
 const DOUBLE_MS = 400;
 let lastTap = { id: null, t: 0 };
 
+// Which key was pressed: 'item' for Ctrl+Enter (a new line below), 'step' for
+// Ctrl+Shift+Enter (a new subtask), 'enter' for a plain Enter.
+function enterKind(e) {
+  if (e.key !== 'Enter' || e.isComposing) return null;
+  if (e.ctrlKey || e.metaKey) return e.shiftKey ? 'step' : 'item';
+  return 'enter';
+}
+
+function pageList(page) {
+  return document.querySelector(`.page[data-page="${page}"] .list`);
+}
+
+// The row of a record in its page's list, plus its subtasks box when it has one.
+function rowParts(page, id) {
+  const row = pageList(page)?.querySelector(`.row[data-id="${id}"]`);
+  if (!row) return {};
+  const nx = row.nextElementSibling;
+  const steps = nx?.classList.contains('steps-inline') && nx.dataset.item === id ? nx : null;
+  return { row, steps };
+}
+
 // Edit a row's text in place. Enter or clicking away saves, Esc cancels.
+// Ctrl+Enter saves and opens a new line below; Ctrl+Shift+Enter saves and opens a new subtask.
 // Prefixes work here too ("e milk" moves it to Errands, "A >> B" adds a follow-up).
 export function startInlineEdit(row, rec) {
   if (ui.inlineEdit) {
@@ -249,27 +278,38 @@ export function startInlineEdit(row, rec) {
   titleEl.replaceWith(ta);
   row.classList.add('editing');
   let finished = false;
-  const finish = async (save) => {
+  const finish = async (save, next = null) => {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
     const v = ta.value.replace(/\n/g, ' ').trim();
+    let id = rec.id;
     if (save && v && v !== rec.title && store.get(rec.id)) {
       if (rec.resurfaced) await M.clearResurfaced(rec.id);
       const res = await M.setTitle(rec.id, v);
-      if (res?.moved) {
+      if (res?.intoTask) {
+        done(`Moved into ${res.intoTask} as a subtask`);
+        id = null;
+      } else if (res?.moved) {
         const s = res.sectionId && store.get(res.sectionId);
         done(`Moved to ${s ? M.sectionLabel(s) : TOP_NAMES[rec.page] || 'To Do'}`);
         landed(res.sectionId, rec.id);
       }
     }
+    const cur = id && store.get(id);
+    if (next && cur) {
+      renderSync();
+      if (next === 'item') return openNewLine({ page: cur.page, afterId: cur.id, sectionId: cur.type === 'note' ? cur.sectionId || null : M.effectiveSection(cur) });
+      if (next === 'step' && cur.type === 'item') return openNewStep(cur.id);
+    }
     render();
   };
   ui.inlineEdit = { id: rec.id, finish, cancel: () => finish(false) };
   ta.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) {
+    const k = enterKind(e);
+    if (k) {
       e.preventDefault();
-      finish(true);
+      finish(true, k === 'enter' ? null : k);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -280,6 +320,109 @@ export function startInlineEdit(row, rec) {
   autoGrow(ta);
   ta.focus();
   ta.selectionStart = ta.selectionEnd = ta.value.length;
+}
+
+// A blank line for typing something new. Enter saves it and opens another;
+// Esc, an empty Enter or clicking away with nothing typed closes it.
+function blankLine({ place, cls, label, save, onNext }) {
+  if (ui.inlineEdit) ui.inlineEdit.finish(true);
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', placeholder: label, 'aria-label': label });
+  const box = el('div', { class: cls }, ta);
+  place(box);
+  let finished = false;
+  let own = null;
+  const finish = async (mode) => {
+    if (finished) return;
+    finished = true;
+    if (ui.inlineEdit === own) ui.inlineEdit = null;
+    const v = ta.value.replace(/\n/g, ' ').trim();
+    const res = mode && v ? await save(v) : null;
+    box.remove();
+    // Enter with text, Ctrl+Enter or Ctrl+Shift+Enter opens the next line.
+    if (mode && mode !== 'blur' && (v || mode !== 'enter')) {
+      renderSync();
+      onNext(mode, res);
+      return;
+    }
+    render();
+  };
+  // finish(true) from elsewhere (another row clicked) means "save, don't open another".
+  own = { id: '__new__', finish: (keep) => finish(keep ? 'blur' : null), cancel: () => finish(null) };
+  ui.inlineEdit = own;
+  ta.addEventListener('keydown', (e) => {
+    const k = enterKind(e);
+    if (k) {
+      e.preventDefault();
+      finish(k);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(null);
+    }
+  });
+  ta.addEventListener('blur', () => finish('blur'));
+  autoGrow(ta);
+  ta.focus();
+  return box;
+}
+
+// A new item or note: after afterId, or at the top of a section (sectionId null is To Do).
+export function openNewLine({ page, sectionId = null, afterId = null }) {
+  let place = null;
+  if (afterId) {
+    const { row, steps } = rowParts(page, afterId);
+    const anchor = steps || row;
+    if (anchor) place = (box) => anchor.after(box);
+  } else {
+    const list = pageList(page);
+    const body = sectionId ? list?.querySelector(`.sec[data-section-id="${sectionId}"] > .sec-body`) : list?.querySelector('.top-group > .sec-body');
+    if (body) {
+      body.querySelector(':scope > .top-empty')?.remove();
+      place = (box) => body.prepend(box);
+    }
+  }
+  if (!place) return render();
+  const isNote = page === 'reference';
+  blankLine({
+    place,
+    cls: 'row new-row' + (isNote ? ' note' : ' item'),
+    label: isNote ? 'New note' : 'New task',
+    save: (text) => (afterId ? M.addItemAfter(afterId, text) : M.addToSection(page, sectionId, text)),
+    onNext: (mode, res) => {
+      const rec = res && (res.note || res.item);
+      const stayed = rec && !res.step && (res.sectionId || null) === (sectionId || null);
+      if (res && !stayed) done(res.step ? `Added a subtask to ${res.item.title}` : `Added to ${res.sectionId && store.get(res.sectionId) ? M.sectionLabel(store.get(res.sectionId)) : TOP_NAMES[page]}`);
+      if (mode === 'step' && stayed && res.item) return openNewStep(res.item.id);
+      openNewLine({ page, sectionId, afterId: stayed ? rec.id : afterId });
+    },
+  });
+}
+
+// A new subtask at the end of a task's subtasks (opens them if hidden).
+export function openNewStep(itemId) {
+  const it = store.get(itemId);
+  if (!it || it.type !== 'item') return render();
+  if (ui.collapsed.delete(itemId)) {
+    persist();
+    renderSync();
+  }
+  const { row, steps } = rowParts(it.page, itemId);
+  if (!row) return render();
+  let box = steps;
+  if (!box) {
+    box = el('div', { class: 'steps-inline', dataset: { item: itemId } });
+    row.after(box);
+  }
+  blankLine({
+    place: (b) => box.append(b),
+    cls: 'step-li new-step',
+    label: 'New subtask',
+    save: (text) => M.addStep(itemId, text),
+    onNext: (mode) => {
+      if (mode === 'item') return openNewLine({ page: it.page, afterId: itemId, sectionId: M.effectiveSection(it) });
+      openNewStep(itemId);
+    },
+  });
 }
 
 export function bindListEvents(root) {
@@ -310,8 +453,9 @@ export function bindListEvents(root) {
     }
     if (target.closest('.proj-toggle') && id) {
       e.stopPropagation();
-      if (ui.expanded.has(id)) ui.expanded.delete(id);
-      else ui.expanded.add(id);
+      if (ui.collapsed.has(id)) ui.collapsed.delete(id);
+      else ui.collapsed.add(id);
+      persist();
       render();
       return;
     }
@@ -327,6 +471,20 @@ export function bindListEvents(root) {
       if (s) sectionMenu(target.closest('.sec-more'), s);
       return;
     }
+    const add = target.closest('.sec-add');
+    if (add && !ui.dragging) {
+      const sec = add.closest('.sec');
+      const page = sec.dataset.page || sec.closest('.page')?.dataset.page;
+      const sid = sec.dataset.sectionId || null;
+      if (sid) {
+        ui.open[sid] = true;
+        ui.shownEmpty.add(sid);
+      } else delete ui.open[`top-closed-${page}`];
+      persist();
+      renderSync();
+      openNewLine({ page, sectionId: sid });
+      return;
+    }
     const tog = target.closest('.sec-toggle');
     if (tog && ui.dragging) return; // the end of a section drag isn't a tap
     if (tog) {
@@ -337,7 +495,12 @@ export function bindListEvents(root) {
       return;
     }
     if (target.closest('.add-section')) {
-      newSection(target.closest('.add-section').dataset.page);
+      const page = target.closest('.add-section').dataset.page;
+      const s = await newSection(page);
+      if (s) {
+        renderSync();
+        openNewLine({ page, sectionId: s.id });
+      }
       return;
     }
     if (target.closest('.clear-done')) {

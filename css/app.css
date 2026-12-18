@@ -447,3 +447,14 @@ textarea.field { resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* round 3: + on section headings, blank lines for new tasks and subtasks */
+.sec-add {
+  flex: none; min-width: 30px; height: 28px; border-radius: 6px; color: var(--muted); font-size: 20px; line-height: 1; font-weight: 400;
+}
+.sec-add:hover, .sec-add:focus-visible { background: var(--surface-2); color: var(--accent); }
+.row.new-row { padding-left: 34px; }
+.row.new-row.note { padding-left: 32px; }
+.row.new-row:hover { background: transparent; }
+.step-li.new-step { padding-left: 26px; }
+.inline-edit::placeholder { color: var(--muted); }

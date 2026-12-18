@@ -127,6 +127,10 @@ function titleEditor(rec, hlq) {
       const v = input.value.replace(/\n/g, ' ').trim();
       if (v && v !== r.title) {
         const res = await M.setTitle(rec.id, v);
+        if (res?.intoTask) {
+          done(`Moved into ${res.intoTask} as a subtask`);
+          return openPanel(res.intoId);
+        }
         if (res?.moved) {
           const s = res.sectionId && store.get(res.sectionId);
           done(`Moved to ${s ? M.sectionLabel(s) : TOP_NAMES[rec.page] || 'To Do'}`);

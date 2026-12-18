@@ -196,7 +196,6 @@ export function sectionMenu(anchor, s) {
     anchor,
     [
       { label: 'Rename', onClick: () => renameSec(s) },
-      !s.parentId && s.page !== 'reference' ? { label: 'Add subsection…', onClick: () => addSub(s) } : null,
       { label: 'Move up', disabled: i <= 0, onClick: async () => { await M.moveSection(s.id, -1); done('Section moved'); } },
       { label: 'Move down', disabled: i >= sibs.length - 1, onClick: async () => { await M.moveSection(s.id, 1); done('Section moved'); } },
       { label: 'Delete…', danger: true, onClick: () => deleteSec(s) },
@@ -213,22 +212,17 @@ async function renameSec(s) {
   }
 }
 
-async function addSub(s) {
-  const name = await promptText(`New subsection in ${s.name}`, { placeholder: 'e.g. Costco', okLabel: 'Add' });
-  if (name && name.trim()) {
-    const sub = await M.addSection(s.page, name, s.id);
-    done('Subsection added');
-    landed(sub.id);
-  }
-}
-
 export async function newSection(page) {
   const name = await promptText(`New section on ${PAGE_NAMES[page]}`, { placeholder: page === 'reference' ? 'e.g. Car' : 'e.g. @Sam or Garden', okLabel: 'Add' });
   if (name && name.trim()) {
     const s = await M.addSection(page, name);
     ui.open[s.id] = true;
-    done(`Section ${s.name} added (it shows once something is in it)`);
+    ui.shownEmpty.add(s.id);
+    persist();
+    done(`Section ${s.name} added`);
+    return s;
   }
+  return null;
 }
 
 function deleteSec(s) {
