@@ -1,12 +1,12 @@
 // Keeps the app working offline. Bump V (and ?v= in index.html) whenever files change.
-const V = 'notes-v6';
+const V = 'notes-v7';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'css/app.css?v=6',
-  'js/app.js?v=6',
-  'js/util.js', 'js/db.js', 'js/store.js', 'js/model.js', 'js/search.js', 'js/sync.js',
+  'css/app.css?v=7',
+  'js/app.js?v=7',
+  'js/util.js', 'js/db.js', 'js/store.js', 'js/model.js', 'js/search.js', 'js/sync.js', 'js/cloud.js',
   'js/exporter.js', 'js/sample.js',
   'js/ui/state.js', 'js/ui/menu.js', 'js/ui/text.js', 'js/ui/actions.js', 'js/ui/lists.js',
   'js/ui/detail.js', 'js/ui/screens.js', 'js/ui/drag.js',
@@ -25,10 +25,25 @@ self.addEventListener('activate', (e) => {
 
 // Own files: get the newest copy from the network first, so an update never
 // mixes old and new files. If the network is slow (3 s) or offline, use the
-// saved copy. Google sign-in and Drive are never cached.
+// saved copy. The Firebase code library (its address names its version, so it
+// never changes) is kept once fetched. Firebase's sign-in and data calls are never cached.
+const FIREBASE = 'https://www.gstatic.com/firebasejs/';
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET') return;
+  if (e.request.url.startsWith(FIREBASE)) {
+    e.respondWith(
+      caches.open(V).then(async (cache) => {
+        const hit = await cache.match(e.request);
+        if (hit) return hit;
+        const res = await fetch(e.request);
+        if (res && res.ok) cache.put(e.request, res.clone());
+        return res;
+      })
+    );
+    return;
+  }
+  if (url.origin !== location.origin) return;
   e.respondWith(
     caches.open(V).then(async (cache) => {
       const isPage = e.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('index.html');

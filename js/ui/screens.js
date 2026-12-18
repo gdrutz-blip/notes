@@ -165,52 +165,94 @@ export function openShortcuts() {
 // ---------- settings ----------
 function statusText() {
   const s = sync.state;
-  if (!sync.enabled()) return 'Not connected. Everything is saved on this device only.';
+  if (!sync.enabled()) return sync.signedIn() ? 'Sync is stopped on this device. Everything is saved here only.' : 'Not syncing yet. Everything is saved on this device only.';
   switch (s.status) {
     case 'syncing':
       return 'Syncing…';
     case 'idle':
-      return s.lastSync ? `Synced at ${new Date(s.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Connected.';
+      return s.lastSync ? `Synced at ${new Date(s.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Signed in.';
     case 'offline':
       return 'Offline. Changes are saved here and will upload when you are back online.';
-    case 'reconnect':
-      return 'Google sign-in lasts about an hour, so it has lapsed. Changes are saved here and upload once you tap reconnect.';
+    case 'signin':
+      return 'Signed out, so sync is paused. Changes are saved here and upload once you sign in.';
     case 'error':
       return `Sync will retry shortly (${s.error}). Changes are safe on this device.`;
     default:
-      return 'Connected.';
+      return 'Signed in.';
   }
 }
+
+// Kept while the screen redraws, so a status change doesn't wipe what's being typed.
+let typedEmail = '';
+let typedPw = '';
 
 export function openSettings() {
   openScreen('Settings', (body) => {
     // Sync
-    const cid = el('input', { class: 'field', type: 'text', spellcheck: 'false', autocapitalize: 'off', placeholder: '1234567890-abc123.apps.googleusercontent.com', 'aria-label': 'Google client ID' });
-    cid.value = sync.clientId();
     const status = el('p', { class: 'sync-status' }, statusText());
     if (sync.state.error && sync.state.status !== 'error') status.append(el('br'), el('span', { class: 'error' }, sync.state.error));
+    if (sync.state.bigImages) status.append(el('br'), el('span', { class: 'muted' }, `${sync.state.bigImages} picture${sync.state.bigImages > 1 ? 's are' : ' is'} too big to sync and stay${sync.state.bigImages > 1 ? '' : 's'} on this device.`));
+    const showForm = !sync.signedIn();
+    let form = null;
+    if (showForm) {
+      const email = el('input', { class: 'field', type: 'email', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'off', placeholder: 'Email', 'aria-label': 'Email' });
+      const pw = el('input', { class: 'field', type: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': 'Password' });
+      email.value = typedEmail;
+      pw.value = typedPw;
+      email.addEventListener('input', () => (typedEmail = email.value));
+      pw.addEventListener('input', () => (typedPw = pw.value));
+      const go = async () => {
+        if (await sync.signIn(email.value, pw.value)) {
+          typedPw = '';
+          toast('Signed in. Syncing now.', { ms: 2200 });
+        }
+        refreshScreen();
+      };
+      pw.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') go();
+      });
+      form = el(
+        'div',
+        {},
+        el('label', { class: 'field-label' }, 'Your day planner email and password'),
+        email,
+        pw,
+        el(
+          'div',
+          { class: 'screen-row wrap' },
+          el('button', { class: 'btn primary', onclick: go }, 'Sign in'),
+          el(
+            'button',
+            {
+              class: 'btn',
+              onclick: async () => {
+                if (await sync.resetPassword(email.value)) toast('Firebase sent a reset email.', { ms: 2500 });
+                refreshScreen();
+              },
+            },
+            'Forgot password'
+          )
+        )
+      );
+    }
     const syncBox = el(
       'section',
       { class: 'set-block' },
-      el('h3', {}, 'Sync with Google Drive'),
-      el('p', { class: 'muted' }, 'Your data goes to your own Drive, in a folder called "Notes app data". The app can only see files it made itself.'),
+      el('h3', {}, 'Sync between your devices'),
+      el('p', { class: 'muted' }, 'Uses the same Firebase account as your day planner. Sign in once on each device and it stays signed in.'),
       status,
-      el('label', { class: 'field-label' }, 'Google client ID (from the setup steps)'),
-      cid,
-      el(
-        'div',
-        { class: 'screen-row wrap' },
-        el('button', { class: 'btn', onclick: () => { sync.setClientId(cid.value); toast('Client ID saved', { ms: 1800 }); } }, 'Save ID'),
-        el(
-          'button',
-          { class: 'btn primary', onclick: async () => { if (cid.value.trim() !== sync.clientId()) sync.setClientId(cid.value); await sync.connect(); refreshScreen(); } },
-          sync.enabled() ? 'Reconnect Google' : 'Connect Google'
-        ),
-        sync.enabled() ? el('button', { class: 'btn', onclick: () => sync.syncNow() }, 'Sync now') : null,
-        sync.enabled()
-          ? el('button', { class: 'btn', onclick: async () => { if (await confirmDialog('Disconnect?', 'This device stops syncing. Nothing is deleted here or in Drive.', 'Disconnect')) { sync.disconnect(); refreshScreen(); } } }, 'Disconnect')
-          : null
-      )
+      sync.signedIn() ? el('p', { class: 'muted small' }, `Signed in as ${sync.state.email}`) : null,
+      form,
+      sync.signedIn()
+        ? el(
+            'div',
+            { class: 'screen-row wrap' },
+            sync.enabled() ? el('button', { class: 'btn', onclick: () => sync.syncNow() }, 'Sync now') : el('button', { class: 'btn primary', onclick: () => { sync.resume(); refreshScreen(); } }, 'Turn sync on'),
+            sync.enabled()
+              ? el('button', { class: 'btn', onclick: async () => { if (await confirmDialog('Stop syncing here?', 'This device stops syncing. Nothing is deleted here or in your other devices, and the day planner stays signed in.', 'Stop syncing')) { sync.stop(); refreshScreen(); } } }, 'Stop syncing')
+              : null
+          )
+        : null
     );
     body.append(syncBox);
 
@@ -288,7 +330,7 @@ export function openSettings() {
         'section',
         { class: 'set-block' },
         el('h3', {}, 'This device'),
-        el('p', { class: 'muted' }, 'Erasing removes everything stored in this browser. Anything already synced stays in Drive and comes back when you reconnect.'),
+        el('p', { class: 'muted' }, 'Erasing removes everything stored in this browser. Anything already synced stays in your Firebase copy and comes back once this device syncs again.'),
         el(
           'button',
           {
@@ -296,7 +338,6 @@ export function openSettings() {
             onclick: async () => {
               if (!(await confirmDialog('Erase this device?', 'All notes and items stored in this browser will be removed. Export first if they are not synced.', 'Erase', true))) return;
               await db.eraseAll();
-              localStorage.removeItem('notes.token');
               localStorage.removeItem('notes.syncOn');
               localStorage.removeItem('notes.ui');
               location.reload();

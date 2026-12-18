@@ -602,7 +602,7 @@ function imagesView(rec, canAdd) {
   return wrap;
 }
 
-// Shrinks big photos (longest side 2000 px) so Drive stays light.
+// Shrinks big photos (longest side 2000 px) so sync stays light.
 async function shrink(file) {
   try {
     if (!globalThis.createImageBitmap || file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
@@ -623,7 +623,7 @@ async function shrink(file) {
 
 export async function addImage(noteId, file) {
   const blob = await shrink(file);
-  const img = { id: uid('m'), type: 'image', noteId, mime: blob.type || 'image/jpeg', driveFileId: null };
+  const img = { id: uid('m'), type: 'image', noteId, mime: blob.type || 'image/jpeg' };
   await db.putBlob(img.id, blob);
   const cur = store.get(noteId);
   await store.save([img, { ...cur, images: [...(cur.images || []), img.id] }], 'Add image');
