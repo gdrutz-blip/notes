@@ -193,9 +193,15 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
   flex: none; min-width: 30px; height: 28px; border-radius: 6px; color: var(--muted); font-size: 18px; line-height: 1;
 }
 .more:hover { background: var(--surface-2); color: var(--text); }
+/* + on a task adds a subtask, like the + on a section heading */
+.item-add {
+  flex: none; min-width: 30px; height: 28px; border-radius: 6px; color: var(--muted); font-size: 20px; line-height: 1; font-weight: 400;
+}
+.item-add:hover, .item-add:focus-visible { background: var(--surface-2); color: var(--accent); }
 @media (hover: hover) and (pointer: fine) {
-  .row .more { visibility: hidden; }
-  .row:hover .more, .row:focus-within .more, .sec-head:hover .more { visibility: visible; }
+  .row .more, .row .item-add { visibility: hidden; }
+  .row:hover .more, .row:focus-within .more, .sec-head:hover .more,
+  .row:hover .item-add, .row:focus-within .item-add { visibility: visible; }
   .sec-head .more { visibility: hidden; }
 }
 
