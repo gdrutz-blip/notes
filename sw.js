@@ -1,11 +1,11 @@
 // Keeps the app working offline. Bump V (and ?v= in index.html) whenever files change.
-const V = 'notes-v2';
+const V = 'notes-v3';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'css/app.css?v=2',
-  'js/app.js?v=2',
+  'css/app.css?v=3',
+  'js/app.js?v=3',
   'js/util.js', 'js/db.js', 'js/store.js', 'js/model.js', 'js/search.js', 'js/sync.js',
   'js/exporter.js', 'js/sample.js',
   'js/ui/state.js', 'js/ui/menu.js', 'js/ui/text.js', 'js/ui/actions.js', 'js/ui/lists.js',

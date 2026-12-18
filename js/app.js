@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -30,6 +30,11 @@ function render() {
 }
 
 export function renderNow() {
+  if (ui.inlineEdit) {
+    // Rebuilding the list would throw away what's being typed; it redraws when editing ends.
+    drawSync();
+    return;
+  }
   renderFocus($('#focus'));
   for (const page of PAGES) renderPage(page, $(`.page[data-page="${page}"] .list`));
   const q = $('#search').value;

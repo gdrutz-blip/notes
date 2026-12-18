@@ -23,6 +23,7 @@ export const ui = {
   flash: new Set(),
   expanded: new Set(), // projects expanded inline
   dragging: false,
+  inlineEdit: null, // { id, cancel } while a row's text is being edited in place
 };
 
 export function persist() {

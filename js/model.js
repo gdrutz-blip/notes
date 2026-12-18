@@ -649,6 +649,21 @@ export async function moveSection(id, dir) {
   return store.save(ordered.map((s, k) => ({ ...s, order: k + 1 })), 'Move section');
 }
 
+// Drag a section: put it just before or after a sibling (same page, same level).
+export async function placeSection(id, beforeId = null, afterId = null) {
+  const cur = store.get(id);
+  if (!cur || cur.type !== 'section') return null;
+  const sibs = (cur.parentId ? subsections(cur.parentId) : topSections(cur.page)).filter((s) => s.id !== id);
+  let i = sibs.length;
+  if (beforeId) i = sibs.findIndex((s) => s.id === beforeId);
+  else if (afterId) i = sibs.findIndex((s) => s.id === afterId) + 1;
+  if (i < 0) i = sibs.length;
+  const ordered = [...sibs.slice(0, i), cur, ...sibs.slice(i)];
+  const changed = ordered.map((s, k) => ({ ...s, order: k + 1 })).filter((s, k) => ordered[k].order !== k + 1);
+  if (!changed.length) return [];
+  return store.save(changed, 'Move section');
+}
+
 // ---------- steps (projects) ----------
 
 export function newStep(text = '', level = 0) {
