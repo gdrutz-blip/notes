@@ -148,7 +148,7 @@ function sectionBlock(s, t) {
   return block;
 }
 
-// The + on a section heading: adds a new line at the top of that section.
+// The + on a section heading: adds a new line at the bottom of that section.
 function addBtn(name) {
   return el('button', { class: 'sec-add', 'aria-label': `Add to ${name}`, title: `Add to ${name}` }, '+');
 }
@@ -419,7 +419,7 @@ function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = n
   return box;
 }
 
-// A new item or note: after afterId, or at the top of a section (sectionId null is To Do).
+// A new item or note: after afterId, or at the bottom of a section (sectionId null is To Do).
 export function openNewLine({ page, sectionId = null, afterId = null }) {
   let place = null;
   if (afterId) {
@@ -431,7 +431,8 @@ export function openNewLine({ page, sectionId = null, afterId = null }) {
     const body = sectionId ? list?.querySelector(`.sec[data-section-id="${sectionId}"] > .sec-body`) : list?.querySelector('.top-group > .sec-body');
     if (body) {
       body.querySelector(':scope > .top-empty')?.remove();
-      place = (box) => body.prepend(box);
+      const sub = body.querySelector(':scope > .sec');
+      place = (box) => (sub ? sub.before(box) : body.append(box));
     }
   }
   if (!place) return render();

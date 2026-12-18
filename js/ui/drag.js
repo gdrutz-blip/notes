@@ -1,11 +1,12 @@
 // Drag to reorder. Mouse: press and move. Touch: press and hold, then move.
+// Dropping on the middle of another task makes it a subtask there (a sub-note in Reference).
 // Sections drag by their heading, among the sections at the same level.
 // On a phone, dragging stays within the page you're on (use Move to go
 // between pages). On a computer, items can go between columns and into
 // empty sections, which show up as drop zones while dragging.
 import * as store from '../store.js';
 import * as M from '../model.js';
-import { ui, render } from './state.js';
+import { ui, render, persist } from './state.js';
 import { done, landed } from './actions.js';
 
 const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
@@ -101,7 +102,15 @@ function moveDrag(x, y) {
   const row = under.closest('.row[data-id]');
   if (row && row.dataset.id !== drag.id && !row.closest('.focus-strip') && !row.closest('.sec.virtual')) {
     const r = row.getBoundingClientRect();
-    const before = y < r.top + r.height / 2;
+    // The middle of another task (or note) makes it a subtask (sub-note) of that one;
+    // the top and bottom edges place it before or after, as before.
+    const f = r.height ? (y - r.top) / r.height : (y < r.top ? 0 : 1);
+    if (f > 0.25 && f < 0.75 && M.canNest(drag.id, row.dataset.id)) {
+      row.classList.add('drop-into');
+      drag.target = { into: row.dataset.id };
+      return;
+    }
+    const before = f < 0.5;
     row.classList.add(before ? 'drop-before' : 'drop-after');
     const container = row.closest('[data-container]');
     drag.target = { page, sectionId: container ? container.dataset.container || null : null, beforeId: before ? row.dataset.id : null, afterId: before ? null : row.dataset.id };
@@ -150,6 +159,12 @@ async function endDrag(commit = true) {
   if (commit && d.target && d.kind === 'section') {
     const res = await M.placeSection(d.id, d.target.beforeId, d.target.afterId);
     if (res?.length) done('Section moved');
+  } else if (commit && d.target?.into) {
+    const tgt = await M.nestInto(d.id, d.target.into);
+    if (tgt) {
+      if (ui.collapsed.delete(tgt.id)) persist();
+      done(`Now a ${tgt.type === 'note' ? 'sub-note' : 'subtask'} of ${tgt.title}`);
+    }
   } else if (commit && d.target) {
     const t = d.target;
     await M.placeAt(d.id, t.page, t.sectionId, t.beforeId, t.afterId);
