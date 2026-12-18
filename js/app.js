@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.0.4';
+export const APP_VERSION = '1.0.5';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -264,7 +264,7 @@ function buildLayout() {
     el('span', { id: 'sync-dot', class: 'sync-dot off', role: 'img', 'aria-label': 'Sync status' }),
     el('button', { id: 'menu-btn', class: 'icon-btn', 'aria-label': 'Menu', title: 'Menu' }, '☰')
   );
-  const banner = el('button', { id: 'banner', class: 'banner', hidden: true }, 'Sync paused. Tap to reconnect.');
+  const banner = el('button', { id: 'banner', class: 'banner', hidden: true }, 'Sync paused (Google sign-in lasts about an hour). Tap to reconnect.');
   const tabs = el('nav', { class: 'tabs', 'aria-label': 'Pages' }, ...PAGES.map((p) => el('button', { dataset: { page: p }, class: p === 'personal' ? 'active' : '' }, PAGE_NAMES[p])));
   const focus = el('section', { id: 'focus', class: 'focus-strip', hidden: true, 'aria-label': 'Focus' });
   const results = el('div', { id: 'results', class: 'results', hidden: true });

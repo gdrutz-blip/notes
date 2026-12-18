@@ -66,6 +66,22 @@ function saveToken(accessToken, expiresIn) {
   localStorage.setItem('notes.token', JSON.stringify({ accessToken, expiresAt: Date.now() + (Number(expiresIn || 3600) - 120) * 1000 }));
 }
 
+// The Google account sync uses, kept on this device so reconnecting doesn't ask which account.
+function account() {
+  return localStorage.getItem('notes.account') || '';
+}
+
+async function rememberAccount() {
+  if (account()) return;
+  try {
+    const res = await api('GET', `${API}/about?fields=user(emailAddress)`);
+    const email = res?.user?.emailAddress;
+    if (email) localStorage.setItem('notes.account', email);
+  } catch (e) {
+    /* not needed for syncing */
+  }
+}
+
 function dropToken() {
   localStorage.removeItem('notes.token');
 }
@@ -117,6 +133,7 @@ export async function connect() {
         saveToken(resp.access_token, resp.expires_in);
         localStorage.setItem('notes.syncOn', '1');
         setState({ status: 'idle', error: '' });
+        rememberAccount();
         requestSync(0);
       } else {
         setState({ status: enabled() ? 'reconnect' : 'off', error: resp?.error_description || resp?.error || 'Sign-in was cancelled.' });
@@ -127,7 +144,11 @@ export async function connect() {
       setState({ status: enabled() ? 'reconnect' : 'off', error: err?.message || err?.type || 'Sign-in was cancelled.' });
       resolve();
     };
-    tokenClient.requestAccessToken({ prompt: firstTime ? 'consent' : '' });
+    // Google's sign-in from a web page lasts about an hour. Reconnecting names the account
+    // already used, so Google can usually finish on its own without asking anything.
+    const opts = { prompt: firstTime ? 'consent' : '' };
+    if (!firstTime && account()) opts.login_hint = account();
+    tokenClient.requestAccessToken(opts);
   });
 }
 
@@ -136,6 +157,7 @@ export function disconnect() {
   if (t && globalThis.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => {});
   dropToken();
   localStorage.removeItem('notes.syncOn');
+  localStorage.removeItem('notes.account');
   setState({ status: 'off', error: '' });
 }
 
