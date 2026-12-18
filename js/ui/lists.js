@@ -249,10 +249,17 @@ let lastTap = { id: null, t: 0 };
 
 // Which key was pressed: 'item' for Ctrl+Enter (a new line below), 'step' for
 // Ctrl+Shift+Enter (a new subtask), 'enter' for a plain Enter.
-function enterKind(e) {
+// In a Reference note, Ctrl+Enter is a line break instead (first line title, rest body).
+function enterKind(e, note = false) {
   if (e.key !== 'Enter' || e.isComposing) return null;
+  if ((e.ctrlKey || e.metaKey) && note) return 'break';
   if (e.ctrlKey || e.metaKey) return e.shiftKey ? 'step' : 'item';
   return 'enter';
+}
+
+export function insertBreak(ta) {
+  ta.setRangeText('\n', ta.selectionStart, ta.selectionEnd, 'end');
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 function pageList(page) {
@@ -280,6 +287,7 @@ export function startInlineEdit(row, rec) {
   if (!titleEl) return;
   const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': 'Edit text' });
   ta.value = rec.title || '';
+  const isNote = rec.type === 'note';
   titleEl.replaceWith(ta);
   row.classList.add('editing');
   let finished = false;
@@ -287,7 +295,7 @@ export function startInlineEdit(row, rec) {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
-    const v = ta.value.replace(/\n/g, ' ').trim();
+    const v = isNote ? ta.value.replace(/\r/g, '').trim() : ta.value.replace(/\n/g, ' ').trim();
     let id = rec.id;
     if (save && v && v !== rec.title && store.get(rec.id)) {
       if (rec.resurfaced) await M.clearResurfaced(rec.id);
@@ -311,8 +319,11 @@ export function startInlineEdit(row, rec) {
   };
   ui.inlineEdit = { id: rec.id, finish, cancel: () => finish(false) };
   ta.addEventListener('keydown', (e) => {
-    const k = enterKind(e);
-    if (k) {
+    const k = enterKind(e, isNote);
+    if (k === 'break') {
+      e.preventDefault();
+      insertBreak(ta);
+    } else if (k) {
       e.preventDefault();
       finish(true, k === 'enter' ? null : k);
     } else if (e.key === 'Escape') {
@@ -329,7 +340,7 @@ export function startInlineEdit(row, rec) {
 
 // A blank line for typing something new. Enter saves it and opens another;
 // Esc, an empty Enter or clicking away with nothing typed closes it.
-function blankLine({ place, cls, label, save, onNext }) {
+function blankLine({ place, cls, label, save, onNext, note = false }) {
   if (ui.inlineEdit) ui.inlineEdit.finish(true);
   const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', placeholder: label, 'aria-label': label });
   const box = el('div', { class: cls }, ta);
@@ -340,7 +351,7 @@ function blankLine({ place, cls, label, save, onNext }) {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit === own) ui.inlineEdit = null;
-    const v = ta.value.replace(/\n/g, ' ').trim();
+    const v = note ? ta.value.replace(/\r/g, '').trim() : ta.value.replace(/\n/g, ' ').trim();
     const res = mode && v ? await save(v) : null;
     box.remove();
     // Enter with text, Ctrl+Enter or Ctrl+Shift+Enter opens the next line.
@@ -355,8 +366,11 @@ function blankLine({ place, cls, label, save, onNext }) {
   own = { id: '__new__', finish: (keep) => finish(keep ? 'blur' : null), cancel: () => finish(null) };
   ui.inlineEdit = own;
   ta.addEventListener('keydown', (e) => {
-    const k = enterKind(e);
-    if (k) {
+    const k = enterKind(e, note);
+    if (k === 'break') {
+      e.preventDefault();
+      insertBreak(ta);
+    } else if (k) {
       e.preventDefault();
       finish(k);
     } else if (e.key === 'Escape') {
@@ -392,6 +406,7 @@ export function openNewLine({ page, sectionId = null, afterId = null }) {
     place,
     cls: 'row new-row' + (isNote ? ' note' : ' item'),
     label: isNote ? 'New note' : 'New task',
+    note: isNote,
     save: (text) => (afterId ? M.addItemAfter(afterId, text) : M.addToSection(page, sectionId, text)),
     onNext: (mode, res) => {
       const rec = res && (res.note || res.item);

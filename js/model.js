@@ -469,13 +469,17 @@ export async function setTitle(id, text) {
   const cur = store.get(id);
   if (!cur) return null;
   if (cur.type === 'note') {
-    const parsed = parseLine('reference', text);
+    // Lines after the first (Ctrl+Enter) go to the top of the note's body.
+    const nt = splitNote(text);
+    if (!nt.title) return { moved: false };
+    const body = nt.body ? nt.body + (cur.body ? '\n' + cur.body : '') : cur.body;
+    const parsed = parseLine('reference', nt.title);
     if (parsed.prefixed && parsed.title.trim()) {
       const { sectionId, created } = resolveDest(parsed.dest);
-      await store.save([...created, { ...cur, title: parsed.title.trim(), sectionId, order: topOrder('reference', sectionId, 'note') }], 'Edit note');
+      await store.save([...created, { ...cur, title: parsed.title.trim(), body, sectionId, order: topOrder('reference', sectionId, 'note') }], 'Edit note');
       return { moved: true, sectionId };
     }
-    if (text.trim() !== cur.title) await store.save({ ...cur, title: text.trim() }, 'Edit note');
+    if (nt.title !== cur.title || body !== cur.body) await store.save({ ...cur, title: nt.title, body }, 'Edit note');
     return { moved: false };
   }
   const parts = text.split('>>').map((p) => p.trim());
@@ -781,10 +785,11 @@ export async function addItemAfter(afterId, text) {
   // Only "@name" moves it elsewhere; letter shortcuts don't apply when adding in place.
   if (/^\s*@\S/.test(text)) return capture(ref.page, text);
   const parts = text.split('>>').map((x) => x.trim());
-  const title = ref.type === 'note' ? text.trim() : parts.shift();
+  const nt = ref.type === 'note' ? splitNote(text) : null;
+  const title = nt ? nt.title : parts.shift();
   if (!title) return null;
   const sid = ref.type === 'note' ? ref.sectionId || null : effectiveSection(ref);
-  const rec = ref.type === 'note' ? newNoteRec(sid, title) : newItem(ref.page, sid, title, { followUps: parts.filter(Boolean) });
+  const rec = nt ? newNoteRec(sid, title, nt.body) : newItem(ref.page, sid, title, { followUps: parts.filter(Boolean) });
   const list = ref.type === 'note' ? notesIn(sid) : activeItems(ref.page, sid);
   const k = list.findIndex((r) => r.id === afterId);
   const next = k >= 0 ? list[k + 1] : null;
@@ -793,8 +798,18 @@ export async function addItemAfter(afterId, text) {
   return ref.type === 'note' ? { note: rec, sectionId: sid } : { item: rec, sectionId: sid };
 }
 
-function newNoteRec(sectionId, title) {
-  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body: '', tags: [], images: [], order: topOrder('reference', sectionId, 'note') };
+function newNoteRec(sectionId, title, body = '') {
+  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body, tags: [], images: [], order: topOrder('reference', sectionId, 'note') };
+}
+
+// A note typed with line breaks (Ctrl+Enter): the first line is the title, the rest is the body.
+export function splitNote(text) {
+  const lines = (text || '').replace(/\r/g, '').split('\n');
+  const first = lines.shift().trim();
+  const body = lines.join('\n').replace(/^\n+|\s+$/g, '');
+  if (first) return { title: first, body };
+  const b = body.split('\n');
+  return { title: (b.shift() || '').trim(), body: b.join('\n').replace(/^\n+/, '') };
 }
 
 // Quick add from a section's + button: lands at the top of that section
@@ -805,7 +820,9 @@ export async function addToSection(page, sectionId, text) {
   if (/^\s*@\S/.test(text)) return capture(page, text);
   const sid = sectionId && store.get(sectionId) ? sectionId : null;
   if (page === 'reference') {
-    const note = newNoteRec(sid, text.trim());
+    const nt = splitNote(text);
+    if (!nt.title) return null;
+    const note = newNoteRec(sid, nt.title, nt.body);
     await store.save(note, 'Add note');
     return { note, sectionId: sid };
   }
