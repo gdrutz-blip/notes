@@ -228,7 +228,8 @@ export function focusList() {
 }
 
 export function stepCounts(it) {
-  const steps = it.steps || [];
+  // Blank subtasks (an empty "+ Add step" line) don't count.
+  const steps = (it.steps || []).filter((s) => (s.text || '').trim());
   return { total: steps.length, done: steps.filter((s) => s.done).length };
 }
 

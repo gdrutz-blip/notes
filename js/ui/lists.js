@@ -25,6 +25,9 @@ function phoneLinks(it) {
 export function itemRow(it, opts = {}) {
   const t = todayStr();
   const { total, done: nDone } = M.stepCounts(it);
+  // Once every subtask is ticked off (or there are none), the count and the list go;
+  // finished subtasks stay in the task's details.
+  const hasOpenSteps = total > 0 && nDone < total;
   const classes = ['row', 'item'];
   if (it.done) classes.push('is-done');
   if (it.resurfaced) classes.push('resurfaced');
@@ -39,7 +42,7 @@ export function itemRow(it, opts = {}) {
   if (opts.tickler) meta.append(el('span', { class: 'date-label' }, `Shows ${fmtDate(it.showOn, t)}`));
   if ((opts.tickler || it.done) && it.sectionId && store.get(it.sectionId)) meta.append(el('span', { class: 'muted' }, M.sectionLabel(store.get(it.sectionId))));
   if (it.due) meta.append(el('span', { class: 'date-label' + (it.due <= t && !it.done ? ' due' : '') }, fmtDate(it.due, t)));
-  if (total) {
+  if (hasOpenSteps) {
     const open = !ui.collapsed.has(it.id);
     meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide subtasks' : 'Show subtasks' }, `${open ? '▾' : '▸'} ${nDone}/${total}`));
   }
@@ -55,7 +58,7 @@ export function itemRow(it, opts = {}) {
   row.append(main);
   row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, '⋯'));
   const frag = [row];
-  if (total && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
+  if (hasOpenSteps && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
   return frag;
 }
 
@@ -67,6 +70,7 @@ function localDate(ms) {
 function stepsInline(it) {
   const box = el('div', { class: 'steps-inline', dataset: { item: it.id } });
   for (const s of it.steps) {
+    if (!(s.text || '').trim()) continue;
     const r = el('div', { class: 'step-li' + (s.done ? ' checked' : ''), style: `--lvl:${s.level || 0}`, dataset: { step: s.id } });
     const cb = el('input', { type: 'checkbox', class: 'step-cb', 'aria-label': 'Step done' });
     cb.checked = !!s.done;
