@@ -1,0 +1,275 @@
+// Menus for items, notes and sections, and the Move-to list.
+import * as store from '../store.js';
+import * as M from '../model.js';
+import { PAGES, PAGE_NAMES, todayStr, fmtDate } from '../util.js';
+import { openMenu, openDialog, promptText, pickDate, toast, confirmDialog } from './menu.js';
+import { flashSection, ui, render } from './state.js';
+import { el } from '../util.js';
+
+let openDetailFn = () => {};
+export function setOpenDetail(fn) {
+  openDetailFn = fn;
+}
+export function openDetail(id, opts) {
+  openDetailFn(id, opts);
+}
+
+// Shows where something landed: opens and flashes its section (and parent).
+export function landed(sectionId, rowId = null) {
+  if (sectionId) {
+    const s = store.get(sectionId);
+    if (s?.parentId) {
+      ui.tempOpen.add(s.parentId);
+      setTimeout(() => {
+        ui.tempOpen.delete(s.parentId);
+        render();
+      }, 2600);
+    }
+    flashSection(sectionId);
+  }
+  if (rowId) {
+    ui.flash.add(rowId);
+    render();
+    setTimeout(() => {
+      ui.flash.delete(rowId);
+      render();
+    }, 1600);
+  }
+}
+
+export async function doUndo() {
+  const label = await store.undo();
+  if (label) toast(`Undone: ${label}`, { ms: 2500 });
+  else toast('Nothing to undo', { ms: 1800 });
+}
+
+export function done(label) {
+  toast(label, { undo: doUndo });
+}
+
+export async function complete(id) {
+  const it = store.get(id);
+  if (!it) return;
+  const res = await M.completeItem(id);
+  if (!res) return;
+  const n = res.followUps.length;
+  done(n ? `Done. ${n} follow-up${n > 1 ? 's' : ''} added` : 'Done');
+  for (const f of res.followUps) landed(f.sectionId, f.id);
+}
+
+// ---------- Move to ----------
+
+function destinations(rec) {
+  const list = [];
+  for (const page of PAGES) {
+    list.push({ heading: PAGE_NAMES[page] });
+    list.push({ label: `Top of ${PAGE_NAMES[page]}`, onClick: () => move(rec.id, { page, sectionId: null }) });
+    for (const s of M.topSections(page)) {
+      list.push({ label: s.name, hint: countHint(s), onClick: () => move(rec.id, { page, sectionId: s.id }) });
+      for (const sub of M.subsections(s.id)) {
+        list.push({ label: sub.name, indent: true, hint: countHint(sub), onClick: () => move(rec.id, { page, sectionId: sub.id }) });
+      }
+    }
+    if (page !== 'reference' && rec.type === 'item' && !rec.done) {
+      list.push({ label: 'Tickler…', muted: true, onClick: () => showOnMenu(rec.id, page) });
+    }
+    list.push({
+      label: 'New section…',
+      muted: true,
+      onClick: async () => {
+        const name = await promptText(`New section on ${PAGE_NAMES[page]}`, { placeholder: 'e.g. @Sam or Garden', okLabel: 'Create and move' });
+        if (name && name.trim()) move(rec.id, { page, newName: name.trim() });
+      },
+    });
+  }
+  return list;
+}
+
+function countHint(s) {
+  const n = M.sectionCount(s);
+  return n ? String(n) : 'empty';
+}
+
+async function move(id, dest) {
+  const res = await M.moveTo(id, dest);
+  if (!res) return;
+  const where = res.sectionId ? M.sectionLabel(store.get(res.sectionId)) : `Top of ${PAGE_NAMES[dest.page]}`;
+  done(`Moved to ${where}`);
+  landed(res.sectionId, res.record.id);
+}
+
+export function moveMenu(anchor, rec) {
+  openMenu(anchor, destinations(rec), 'Move to');
+}
+
+async function showOnMenu(id, page) {
+  const it = store.get(id);
+  if (!it) return;
+  if (it.page !== page) await M.moveTo(id, { page, sectionId: null });
+  const d = await pickDate('Show on…', { current: it.showOn || '', clearLabel: 'Take out of Tickler' });
+  if (d === null) return;
+  await M.setShowOn(id, d);
+  done(d ? `In Tickler until ${fmtDate(d)}` : 'Back from Tickler');
+  if (d) flashSection(`tickler-${page}`);
+}
+
+// ---------- Item menu ----------
+
+export function itemMenu(anchor, rec) {
+  if (rec.type === 'note') return noteMenu(anchor, rec);
+  if (rec.done) {
+    return openMenu(anchor, [
+      { label: 'Restore', onClick: async () => { await M.restoreItem(rec.id); done('Restored'); landed(M.effectiveSection(rec), rec.id); } },
+      { label: 'Delete', danger: true, onClick: async () => { await M.deleteRecords([rec.id]); done('Deleted'); } },
+    ]);
+  }
+  openMenu(anchor, [
+    { label: 'Move to', sub: () => destinations(rec) },
+    { label: rec.due ? `Due date (${fmtDate(rec.due)})` : 'Due date…', onClick: () => dueMenu(rec.id) },
+    { label: rec.showOn && rec.showOn > todayStr() ? `Show on (${fmtDate(rec.showOn)})` : 'Show on… (Tickler)', onClick: () => showOnMenu(rec.id, rec.page) },
+    { label: rec.starred ? 'Unstar (remove from Focus)' : 'Star (add to Focus)', onClick: () => star(rec.id) },
+    { label: 'Add to Google Calendar', onClick: () => addToCalendar(rec) },
+    { label: 'Add follow-up…', onClick: () => followUp(rec.id) },
+    { label: 'Delete', danger: true, onClick: async () => { await M.deleteRecords([rec.id]); done('Deleted'); } },
+  ]);
+}
+
+function noteMenu(anchor, rec) {
+  openMenu(anchor, [
+    { label: 'Move to', sub: () => destinations(rec) },
+    { label: rec.starred ? 'Unstar (remove from Focus)' : 'Star (add to Focus)', onClick: () => star(rec.id) },
+    { label: 'Add to Google Calendar', onClick: () => addToCalendar(rec) },
+    { label: 'Delete', danger: true, onClick: async () => { await M.deleteRecords([rec.id]); done('Note deleted'); } },
+  ]);
+}
+
+export async function star(id) {
+  const [r] = await M.toggleStar(id);
+  done(r.starred ? 'Starred' : 'Unstarred');
+}
+
+export async function dueMenu(id) {
+  const it = store.get(id);
+  const d = await pickDate('Due date', { current: it?.due || '' });
+  if (d === null) return;
+  await M.setDue(id, d);
+  done(d ? `Due ${fmtDate(d)}` : 'Due date cleared');
+}
+
+export async function followUp(id) {
+  const t = await promptText('Add follow-up', {
+    placeholder: 'e.g. w sally to confirm',
+    okLabel: 'Add',
+  });
+  if (t && t.trim()) {
+    await M.addFollowUp(id, t);
+    done('Follow-up added (it appears when this is done)');
+  }
+}
+
+export function calendarUrl(rec) {
+  const d = (rec.due || rec.showOn || todayStr()).replace(/-/g, '');
+  const next = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + 1);
+  const end = `${next.getFullYear()}${String(next.getMonth() + 1).padStart(2, '0')}${String(next.getDate()).padStart(2, '0')}`;
+  const details = rec.type === 'note' ? rec.body || '' : rec.note || '';
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: rec.title || '', dates: `${d}/${end}`, details });
+  return `https://calendar.google.com/calendar/render?${p.toString()}`;
+}
+
+function addToCalendar(rec) {
+  window.open(calendarUrl(rec), '_blank', 'noopener');
+}
+
+// ---------- Section menu ----------
+
+export function sectionMenu(anchor, s) {
+  const sibs = s.parentId ? M.subsections(s.parentId) : M.topSections(s.page);
+  const i = sibs.findIndex((x) => x.id === s.id);
+  openMenu(
+    anchor,
+    [
+      { label: 'Rename', onClick: () => renameSec(s) },
+      !s.parentId && s.page !== 'reference' ? { label: 'Add subsection…', onClick: () => addSub(s) } : null,
+      { label: 'Move up', disabled: i <= 0, onClick: async () => { await M.moveSection(s.id, -1); done('Section moved'); } },
+      { label: 'Move down', disabled: i >= sibs.length - 1, onClick: async () => { await M.moveSection(s.id, 1); done('Section moved'); } },
+      { label: 'Delete…', danger: true, onClick: () => deleteSec(s) },
+    ],
+    s.name
+  );
+}
+
+async function renameSec(s) {
+  const name = await promptText('Rename section', { value: s.name });
+  if (name && name.trim() && name.trim() !== s.name) {
+    await M.renameSection(s.id, name);
+    done('Section renamed');
+  }
+}
+
+async function addSub(s) {
+  const name = await promptText(`New subsection in ${s.name}`, { placeholder: 'e.g. Costco', okLabel: 'Add' });
+  if (name && name.trim()) {
+    const sub = await M.addSection(s.page, name, s.id);
+    done('Subsection added');
+    landed(sub.id);
+  }
+}
+
+export async function newSection(page) {
+  const name = await promptText(`New section on ${PAGE_NAMES[page]}`, { placeholder: page === 'reference' ? 'e.g. Car' : 'e.g. @Sam or Garden', okLabel: 'Add' });
+  if (name && name.trim()) {
+    const s = await M.addSection(page, name);
+    ui.open[s.id] = true;
+    done(`Section ${s.name} added (it shows once something is in it)`);
+  }
+}
+
+function deleteSec(s) {
+  const n = M.sectionCount(s);
+  const subs = M.subsections(s.id);
+  const sel = el('select', { class: 'field' });
+  sel.append(el('option', { value: '' }, `Top of ${PAGE_NAMES[s.page]}`));
+  for (const o of M.sections(s.page)) {
+    if (o.id === s.id || o.parentId === s.id) continue;
+    sel.append(el('option', { value: o.id }, M.sectionLabel(o)));
+  }
+  const body = el(
+    'div',
+    {},
+    el(
+      'p',
+      { class: 'dialog-text' },
+      n
+        ? `${n} item${n > 1 ? 's' : ''}${subs.length ? ' (including subsections)' : ''} will move to:`
+        : subs.length
+          ? `Its ${subs.length} subsection${subs.length > 1 ? 's' : ''} will be deleted too. Any items will move to:`
+          : 'This section is empty. Done items from it will move to:'
+    ),
+    sel
+  );
+  openDialog({
+    title: `Delete ${s.name}?`,
+    body,
+    actions: [
+      { label: 'Cancel' },
+      {
+        label: 'Delete',
+        danger: true,
+        onClick: async () => {
+          await M.deleteSection(s.id, sel.value || null);
+          done(`Deleted ${s.name}`);
+          if (sel.value) landed(sel.value);
+        },
+      },
+    ],
+  });
+}
+
+export async function clearDone(page) {
+  const n = M.doneItems(page).length;
+  if (!n) return;
+  if (await confirmDialog('Clear Done?', `Delete ${n} done item${n > 1 ? 's' : ''} on ${PAGE_NAMES[page]}? You can undo right after.`, 'Delete', true)) {
+    await M.clearDone(page);
+    done('Done list cleared');
+  }
+}
