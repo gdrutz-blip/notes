@@ -83,7 +83,7 @@ export async function importExport(json) {
     if (!(await db.getBlob(id))) await db.putBlob(id, await dataUrlToBlob(u));
   }
   const n = await store.applyRemote(data.records.filter((r) => r.id && r.rev));
-  await db.setMeta('dirty', true); // so restored records also reach Drive
+  await db.setMeta('dirty', true); // so restored records also sync
   return n;
 }
 

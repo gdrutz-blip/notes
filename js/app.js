@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.0.5';
+export const APP_VERSION = '1.0.6';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -180,11 +180,11 @@ function drawSync() {
   const dot = $('#sync-dot');
   const s = sync.state;
   const on = sync.enabled();
-  const cls = !on ? 'off' : s.status === 'idle' ? 'ok' : s.status === 'syncing' ? 'busy' : s.status === 'reconnect' ? 'warn' : 'pending';
+  const cls = !on ? 'off' : s.status === 'idle' ? 'ok' : s.status === 'syncing' ? 'busy' : s.status === 'signin' ? 'warn' : 'pending';
   dot.className = 'sync-dot ' + cls;
-  dot.title = !on ? 'Not syncing (local only)' : { idle: 'Synced', syncing: 'Syncing…', reconnect: 'Sign-in lapsed', offline: 'Offline, saved on this device', error: 'Will retry' }[s.status] || '';
+  dot.title = !on ? 'Not syncing (local only)' : { idle: 'Synced', syncing: 'Syncing…', signin: 'Signed out of sync', offline: 'Offline, saved on this device', error: 'Will retry' }[s.status] || '';
   const banner = $('#banner');
-  banner.hidden = !(on && s.status === 'reconnect');
+  banner.hidden = !(on && s.status === 'signin');
 }
 
 // ---------- keyboard ----------
@@ -264,7 +264,7 @@ function buildLayout() {
     el('span', { id: 'sync-dot', class: 'sync-dot off', role: 'img', 'aria-label': 'Sync status' }),
     el('button', { id: 'menu-btn', class: 'icon-btn', 'aria-label': 'Menu', title: 'Menu' }, '☰')
   );
-  const banner = el('button', { id: 'banner', class: 'banner', hidden: true }, 'Sync paused (Google sign-in lasts about an hour). Tap to reconnect.');
+  const banner = el('button', { id: 'banner', class: 'banner', hidden: true }, 'Sync is paused. Tap to sign in with your day planner account.');
   const tabs = el('nav', { class: 'tabs', 'aria-label': 'Pages' }, ...PAGES.map((p) => el('button', { dataset: { page: p }, class: p === 'personal' ? 'active' : '' }, PAGE_NAMES[p])));
   const focus = el('section', { id: 'focus', class: 'focus-strip', hidden: true, 'aria-label': 'Focus' });
   const results = el('div', { id: 'results', class: 'results', hidden: true });
@@ -296,7 +296,7 @@ function buildLayout() {
     }
   });
   $('#menu-btn').addEventListener('click', (e) => headerMenu(e.currentTarget));
-  banner.addEventListener('click', () => sync.connect());
+  banner.addEventListener('click', () => openSettings());
   tabs.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-page]');
     if (b) setCurrent(b.dataset.page, true);

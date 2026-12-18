@@ -1,4 +1,4 @@
-// IndexedDB storage. Everything lives on the device first; Drive is a copy.
+// IndexedDB storage. Everything lives on the device first; Firebase holds a copy.
 // Stores: records (every item, note, section, contact, image, setting),
 // meta (sync bookkeeping), blobs (image files).
 

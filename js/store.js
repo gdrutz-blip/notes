@@ -138,8 +138,8 @@ export async function save(list, label = null, opts = {}) {
 
 export function tombstone(r) {
   const t = { id: r.id, type: r.type, page: r.page, deleted: true, createdAt: r.createdAt };
-  // An image's Drive file id is kept so whichever device syncs next can trash it.
-  if (r.type === 'image' && r.driveFileId) t.driveFileId = r.driveFileId;
+  // An image's part count is kept so whichever device syncs next can remove its copy.
+  if (r.type === 'image' && r.cloudParts) t.cloudParts = r.cloudParts;
   return t;
 }
 
