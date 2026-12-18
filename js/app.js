@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -83,6 +83,14 @@ function captureBar(page) {
       if (isRef && (e.shiftKey || isTouch())) return; // new line in a note
       e.preventDefault();
       submit();
+    } else if (e.key === 'Tab' && ui.tabJump && !input.value.trim()) {
+      // In an empty capture bar, Tab moves on to the next page's (Personal, Teaching, Reference),
+      // Shift+Tab goes back. With text in the box, Tab works as usual.
+      e.preventDefault();
+      const i = PAGES.indexOf(page);
+      const next = PAGES[(i + (e.shiftKey ? PAGES.length - 1 : 1)) % PAGES.length];
+      setCurrent(next, true);
+      focusCapture(next);
     } else if (e.key === 'Escape') {
       if (input.value) input.value = '';
       update();
@@ -188,9 +196,8 @@ function onKey(e) {
     if (closeScreen()) return;
     const search = $('#search');
     if (search.value || document.activeElement === search) {
-      search.value = '';
       search.blur();
-      showResults(false);
+      closeSearch();
       return;
     }
     if (typing) return;
@@ -208,7 +215,7 @@ function onKey(e) {
   if (menuIsOpen()) return;
   if (e.key === '/') {
     e.preventDefault();
-    $('#search').focus();
+    openSearch();
     return;
   }
   const onControl = e.target && e.target.closest?.('button, a, input, select, label, [role="button"], [tabindex="0"], .step-text, .title-display, .body-display');
@@ -224,6 +231,18 @@ function onKey(e) {
 }
 
 // ---------- search ----------
+
+function openSearch() {
+  document.body.classList.add('search-open');
+  $('#search').focus();
+}
+
+function closeSearch() {
+  const search = $('#search');
+  search.value = '';
+  showResults(false);
+  document.body.classList.remove('search-open');
+}
 
 function showResults(on) {
   $('#results').hidden = !on;
@@ -241,6 +260,7 @@ function buildLayout() {
     { class: 'topbar' },
     el('div', { class: 'brand' }, 'Notes'),
     el('div', { class: 'search-wrap' }, search),
+    el('button', { id: 'search-btn', class: 'icon-btn search-btn', 'aria-label': 'Search', title: 'Search  /' }, '🔍'),
     el('span', { id: 'sync-dot', class: 'sync-dot off', role: 'img', 'aria-label': 'Sync status' }),
     el('button', { id: 'menu-btn', class: 'icon-btn', 'aria-label': 'Menu', title: 'Menu' }, '☰')
   );
@@ -261,6 +281,13 @@ function buildLayout() {
     const on = !!search.value.trim();
     showResults(on);
     if (on) renderSearch(results, search.value);
+  });
+  $('#search-btn').addEventListener('click', openSearch);
+  // An empty search box folds back into the button when you leave it.
+  search.addEventListener('blur', () => {
+    if (!search.value.trim()) setTimeout(() => {
+      if (document.activeElement !== search && !search.value.trim()) closeSearch();
+    }, 150);
   });
   search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

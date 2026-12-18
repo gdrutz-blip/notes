@@ -1,12 +1,12 @@
 /* Notes: quiet, fast, readable. Light and dark follow the device. */
 :root {
-  --bg: #f6f5f2;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #efede8;
-  --text: #1f2422;
-  --text-2: #5b625f;
-  --muted: #8a908d;
-  --border: #dcd9d2;
+  --surface-2: #f1f3f4;
+  --text: #202124;
+  --text-2: #5f6368;
+  --muted: #80868b;
+  --border: #e3e5e8;
   --accent: #2f5d50;
   --accent-soft: #dfeae6;
   --danger: #b3412f;
@@ -66,8 +66,14 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.brand { font-weight: 700; color: var(--accent); letter-spacing: 0.02em; }
-.search-wrap { flex: 1; min-width: 0; }
+.brand { flex: 1; font-weight: 700; color: var(--accent); letter-spacing: 0.02em; }
+/* Search stays a small button until it's opened (tap the magnifier or press /). */
+.search-wrap { display: none; flex: 1; min-width: 0; }
+body.search-open .search-wrap { display: block; }
+body.search-open .brand { flex: none; }
+@media (max-width: 899px) { body.search-open .brand { display: none; } }
+@media (min-width: 900px) { body.search-open .search-wrap { flex: 0 1 420px; margin-left: auto; } body.search-open .brand { flex: 1; } }
+body.search-open .search-btn { display: none; }
 #search {
   width: 100%; height: 36px; padding: 0 12px; border-radius: 18px;
   border: 1px solid var(--border); background: var(--surface-2); outline: none;
@@ -158,7 +164,7 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
   position: relative; display: flex; align-items: flex-start; gap: 8px;
   padding: 7px 4px 7px 6px; border-radius: 8px; outline: none;
 }
-.row:hover { background: var(--surface); }
+.row:hover { background: var(--surface-2); }
 .row.flash, .sec.flash > .sec-head { animation: flash 2.4s ease-out; }
 @keyframes flash { 0%, 30% { background: var(--flash); } 100% { background: transparent; } }
 .row.resurfaced { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
@@ -200,8 +206,8 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 .wait-chip { font-size: 0.9em; }
 
 /* ---------- sections ---------- */
-.top-group { min-height: 8px; margin-bottom: 6px; border-radius: 8px; }
-.top-empty { color: var(--muted); font-size: 0.85em; padding: 6px 6px 2px; }
+.top-group { margin-bottom: 2px; }
+.top-empty { color: var(--muted); font-size: 0.85em; padding: 4px 6px 6px; }
 .sec { margin: 2px 0; border-radius: 8px; }
 .sec.sub { margin-left: 16px; }
 .sec-head { display: flex; align-items: center; border-radius: 8px; }

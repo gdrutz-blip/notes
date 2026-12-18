@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
-import { el, richText, fmtDate, todayStr, uid, PAGE_NAMES, debounce, mailtoHref } from '../util.js';
+import { el, richText, fmtDate, todayStr, uid, PAGE_NAMES, TOP_NAMES, topLabel, debounce, mailtoHref } from '../util.js';
 import { attachListEditing, autoGrow, renderListText, toggleCheckLine } from './text.js';
 import { itemMenu, moveMenu, dueMenu, followUp, landed, done, complete, star } from './actions.js';
 import { openDialog, promptText, pickDate, closeMenus } from './menu.js';
@@ -129,7 +129,7 @@ function titleEditor(rec, hlq) {
         const res = await M.setTitle(rec.id, v);
         if (res?.moved) {
           const s = res.sectionId && store.get(res.sectionId);
-          done(`Moved to ${s ? M.sectionLabel(s) : 'top'}`);
+          done(`Moved to ${s ? M.sectionLabel(s) : TOP_NAMES[rec.page] || 'To Do'}`);
           landed(res.sectionId, rec.id);
         }
       }
@@ -247,7 +247,7 @@ function itemView(rec) {
   // Chips: where it lives, due date, Tickler.
   const chips = el('div', { class: 'chips' });
   const sec = rec.sectionId && store.get(rec.sectionId);
-  chips.append(el('button', { class: 'chip', title: 'Move to', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? M.sectionLabel(sec) : 'Top of ' + PAGE_NAMES[rec.page]}`));
+  chips.append(el('button', { class: 'chip', title: 'Move to', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? M.sectionLabel(sec) : topLabel(rec.page)}`));
   chips.append(
     el('button', { class: 'chip' + (rec.due && rec.due <= t && !rec.done ? ' due' : ''), onclick: () => dueMenu(rec.id) }, rec.due ? `Due ${fmtDate(rec.due, t)}` : '+ Due date')
   );
@@ -500,7 +500,7 @@ function noteView(rec) {
   box.append(titleEditor(rec, hlq));
   const chips = el('div', { class: 'chips' });
   const sec = rec.sectionId && store.get(rec.sectionId);
-  chips.append(el('button', { class: 'chip', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? sec.name : 'Top of Reference'}`));
+  chips.append(el('button', { class: 'chip', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? sec.name : TOP_NAMES.reference}`));
   box.append(chips);
   box.append(tagsEditor(rec, hlq));
   box.append(bodyEditor(rec, 'body', '+ Write something', hlq));

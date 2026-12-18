@@ -1,7 +1,7 @@
 // Draws the three pages and the Focus strip.
 import * as store from '../store.js';
 import * as M from '../model.js';
-import { el, richText, fmtDate, todayStr, PAGE_NAMES } from '../util.js';
+import { el, richText, fmtDate, todayStr, PAGE_NAMES, TOP_NAMES } from '../util.js';
 import { autoGrow } from './text.js';
 import { ui, isOpen, toggleOpen, render } from './state.js';
 import { itemMenu, sectionMenu, openDetail, complete, newSection, clearDone, done, landed, star } from './actions.js';
@@ -151,16 +151,40 @@ function virtualBlock(id, title, count, rows, extra = null) {
   return block;
 }
 
+// The page's own group for items without a section. Open unless he closes it.
+function topBlock(page, t) {
+  const key = `top-closed-${page}`;
+  const open = !isOpen(key);
+  const rows = page === 'reference' ? M.notesIn(null).flatMap((n) => noteRow(n)) : M.activeItems(page, null, t).flatMap((i) => itemRow(i));
+  const count = page === 'reference' ? M.notesIn(null).length : M.activeItems(page, null, t).length;
+  const block = el('div', { class: 'sec top-group' + (ui.flash.has(`top-${page}`) ? ' flash' : ''), dataset: { page } });
+  block.append(
+    el(
+      'div',
+      { class: 'sec-head' },
+      el(
+        'button',
+        { class: 'sec-toggle', 'aria-expanded': String(open), dataset: { block: key } },
+        el('span', { class: 'caret' }, open ? '▾' : '▸'),
+        el('span', { class: 'sec-name' }, TOP_NAMES[page]),
+        count ? el('span', { class: 'sec-count' }, `, ${count}`) : null
+      )
+    )
+  );
+  if (open) {
+    const body = el('div', { class: 'sec-body', dataset: { container: '', page } }, ...rows);
+    if (!rows.length) body.append(el('div', { class: 'top-empty' }, page === 'reference' ? 'Notes without a section land here.' : 'New items without a shortcut land here.'));
+    block.append(body);
+  }
+  return block;
+}
+
 export function renderPage(page, listEl) {
   const t = todayStr();
   const scroll = listEl.scrollTop;
   listEl.innerHTML = '';
-  // Unsorted items land at the top of the page.
-  const top = el('div', { class: 'top-group', dataset: { container: '', page } });
-  const topRows = page === 'reference' ? M.notesIn(null).flatMap((n) => noteRow(n)) : M.activeItems(page, null, t).flatMap((i) => itemRow(i));
-  top.append(...topRows);
-  if (!topRows.length) top.append(el('div', { class: 'top-empty' }, page === 'reference' ? 'Notes without a section land here.' : 'New items without a shortcut land here.'));
-  listEl.append(top);
+  // Unsorted items land in the To Do group at the top, laid out like the sections below it.
+  listEl.append(topBlock(page, t));
   for (const s of M.topSections(page)) listEl.append(sectionBlock(s, t));
   if (page !== 'reference') {
     const tick = M.ticklerItems(page, t);
@@ -235,7 +259,7 @@ export function startInlineEdit(row, rec) {
       const res = await M.setTitle(rec.id, v);
       if (res?.moved) {
         const s = res.sectionId && store.get(res.sectionId);
-        done(`Moved to ${s ? M.sectionLabel(s) : 'top'}`);
+        done(`Moved to ${s ? M.sectionLabel(s) : TOP_NAMES[rec.page] || 'To Do'}`);
         landed(res.sectionId, rec.id);
       }
     }

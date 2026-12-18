@@ -1,9 +1,9 @@
 // Menus for items, notes and sections, and the Move-to list.
 import * as store from '../store.js';
 import * as M from '../model.js';
-import { PAGES, PAGE_NAMES, todayStr, fmtDate } from '../util.js';
+import { PAGES, PAGE_NAMES, TOP_NAMES, topLabel, todayStr, fmtDate } from '../util.js';
 import { openMenu, openDialog, promptText, pickDate, toast, confirmDialog } from './menu.js';
-import { flashSection, ui, render } from './state.js';
+import { flashSection, ui, render, persist } from './state.js';
 import { el } from '../util.js';
 
 let openDetailFn = () => {};
@@ -26,6 +26,13 @@ export function landed(sectionId, rowId = null) {
       }, 2600);
     }
     flashSection(sectionId);
+  } else if (rowId) {
+    // Landed in the page's To Do group: open it if it was closed, so the new row shows.
+    const page = store.get(rowId)?.page;
+    if (page && ui.open[`top-closed-${page}`]) {
+      delete ui.open[`top-closed-${page}`];
+      persist();
+    }
   }
   if (rowId) {
     ui.flash.add(rowId);
@@ -63,7 +70,7 @@ function destinations(rec) {
   const list = [];
   for (const page of PAGES) {
     list.push({ heading: PAGE_NAMES[page] });
-    list.push({ label: `Top of ${PAGE_NAMES[page]}`, onClick: () => move(rec.id, { page, sectionId: null }) });
+    list.push({ label: TOP_NAMES[page], onClick: () => move(rec.id, { page, sectionId: null }) });
     for (const s of M.topSections(page)) {
       list.push({ label: s.name, hint: countHint(s), onClick: () => move(rec.id, { page, sectionId: s.id }) });
       for (const sub of M.subsections(s.id)) {
@@ -93,7 +100,7 @@ function countHint(s) {
 async function move(id, dest) {
   const res = await M.moveTo(id, dest);
   if (!res) return;
-  const where = res.sectionId ? M.sectionLabel(store.get(res.sectionId)) : `Top of ${PAGE_NAMES[dest.page]}`;
+  const where = res.sectionId ? M.sectionLabel(store.get(res.sectionId)) : topLabel(dest.page);
   done(`Moved to ${where}`);
   landed(res.sectionId, res.record.id);
 }
@@ -228,7 +235,7 @@ function deleteSec(s) {
   const n = M.sectionCount(s);
   const subs = M.subsections(s.id);
   const sel = el('select', { class: 'field' });
-  sel.append(el('option', { value: '' }, `Top of ${PAGE_NAMES[s.page]}`));
+  sel.append(el('option', { value: '' }, topLabel(s.page)));
   for (const o of M.sections(s.page)) {
     if (o.id === s.id || o.parentId === s.id) continue;
     sel.append(el('option', { value: o.id }, M.sectionLabel(o)));

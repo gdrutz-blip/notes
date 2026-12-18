@@ -231,7 +231,7 @@ export function openSettings() {
         el('h3', {}, 'Keyboard (computer)'),
         el('p', { class: 'muted' }, 'When you are not typing in a box, these jump to the capture bar of the page you are on. Try both, then keep the one you like.'),
         cbx('Space jumps to the capture bar', 'spaceJump'),
-        cbx('Tab jumps to the capture bar', 'tabJump'),
+        cbx('Tab jumps to the capture bar (Tab again moves to the next page)', 'tabJump'),
         el('p', { class: 'muted small' }, '/ search · Esc close or clear · Ctrl+Z undo · Enter next item or step · Tab and Shift+Tab indent steps')
       )
     );

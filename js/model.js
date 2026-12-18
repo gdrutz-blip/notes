@@ -2,7 +2,7 @@
 // action that changes them. No DOM here, so it can be tested on its own.
 
 import * as store from './store.js';
-import { uid, todayStr, PAGE_NAMES } from './util.js';
+import { uid, todayStr, PAGE_NAMES, TOP_NAMES } from './util.js';
 
 // ---------- defaults ----------
 
@@ -235,7 +235,7 @@ export function matchSection(page, token, rest = '') {
 export function parseLine(page, text) {
   const raw = (text || '').replace(/^\s+/, '');
   const top = { page, sectionId: null };
-  const topLabel = `→ Top of ${PAGE_NAMES[page]}`;
+  const topLabel = `→ ${TOP_NAMES[page]}`;
   let m = raw.match(/^@(\S+)(?:\s+([\s\S]*))?$/);
   if (m) {
     const token = m[1];
