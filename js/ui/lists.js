@@ -56,6 +56,7 @@ export function itemRow(it, opts = {}) {
   const main = el('div', { class: 'row-main' }, el('div', { class: 'row-title', html: richText(it.title) }));
   if (meta.childNodes.length) main.append(meta);
   row.append(main);
+  if (!it.done) row.append(el('button', { class: 'item-add', 'aria-label': 'Add a subtask', title: 'Add a subtask' }, '+'));
   row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, '⋯'));
   const frag = [row];
   if (hasOpenSteps && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
@@ -461,6 +462,11 @@ export function bindListEvents(root) {
       else ui.collapsed.add(id);
       persist();
       render();
+      return;
+    }
+    if (target.closest('.item-add') && id) {
+      e.stopPropagation();
+      openNewStep(id);
       return;
     }
     if (target.closest('.more') && row) {
