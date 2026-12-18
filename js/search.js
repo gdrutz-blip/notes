@@ -34,6 +34,7 @@ export function search(query, limit = 150) {
       const base = { page: 'reference', status: 'Note' };
       hit(r, 'title', r.title, base);
       hit(r, 'body', r.body, base);
+      for (const st of r.steps || []) hit(r, 'step', st.text, { ...base, stepId: st.id });
       if ((r.tags || []).length) hit(r, 'tags', r.tags.map((x) => '#' + x).join(' '), base);
     } else if (r.type === 'contact') {
       const base = { page: 'contacts', status: 'Contact' };

@@ -210,6 +210,12 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 .step-li { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0 2px calc(34px + var(--lvl, 0) * 18px); font-size: 0.92em; }
 .step-li.checked .step-t { text-decoration: line-through; color: var(--muted); }
 .step-cb { margin-top: 3px; accent-color: var(--accent); }
+.step-t { white-space: pre-line; overflow-wrap: anywhere; cursor: text; min-width: 0; }
+/* Reference sub-notes: a dot in place of the tick box, same width so text lines up. */
+.step-dot { flex: none; width: 13px; margin: 0 3px 0 4px; text-align: center; color: var(--muted); line-height: 1.5; }
+.step-li .inline-edit { flex: 1; min-width: 0; }
+.sub-notes-view { margin: 6px 0; }
+.sub-notes-view .step-li { padding-left: calc(4px + var(--lvl, 0) * 18px); }
 .wait-chip { font-size: 0.9em; }
 
 /* ---------- sections ---------- */
@@ -463,5 +469,5 @@ textarea.field { resize: vertical; }
 .row.new-row { padding-left: 34px; }
 .row.new-row.note { padding-left: 32px; }
 .row.new-row:hover { background: transparent; }
-.step-li.new-step { padding-left: 53px; }
+.step-li.new-step { padding-left: calc(53px + var(--lvl, 0) * 18px); }
 .inline-edit::placeholder { color: var(--muted); }

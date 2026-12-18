@@ -68,14 +68,20 @@ function localDate(ms) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// A task's subtasks (with tick boxes) or a note's sub-notes (with a dot, no tick box).
 function stepsInline(it) {
-  const box = el('div', { class: 'steps-inline', dataset: { item: it.id } });
-  for (const s of it.steps) {
+  const isNote = it.type === 'note';
+  const box = el('div', { class: 'steps-inline' + (isNote ? ' sub-notes' : ''), dataset: { item: it.id } });
+  for (const s of it.steps || []) {
     if (!(s.text || '').trim()) continue;
-    const r = el('div', { class: 'step-li' + (s.done ? ' checked' : ''), style: `--lvl:${s.level || 0}`, dataset: { step: s.id } });
-    const cb = el('input', { type: 'checkbox', class: 'step-cb', 'aria-label': 'Step done' });
-    cb.checked = !!s.done;
-    r.append(cb, el('span', { class: 'step-t', html: richText(s.text || ' ') }));
+    const r = el('div', { class: 'step-li' + (isNote ? ' sub-note' : s.done ? ' checked' : ''), style: `--lvl:${s.level || 0}`, dataset: { step: s.id } });
+    if (isNote) r.append(el('span', { class: 'step-dot', 'aria-hidden': 'true' }, '•'));
+    else {
+      const cb = el('input', { type: 'checkbox', class: 'step-cb', 'aria-label': 'Step done' });
+      cb.checked = !!s.done;
+      r.append(cb);
+    }
+    r.append(el('span', { class: 'step-t', html: richText(s.text || ' ') }));
     if (s.waitingOn) r.append(el('span', { class: 'muted wait-chip' }, `⏳ ${s.waitingOn}${s.waitingDate ? ' · ' + fmtDate(s.waitingDate) : ''}`));
     box.append(r);
   }
@@ -94,9 +100,17 @@ export function noteRow(n, opts = {}) {
   for (const t of n.tags || []) meta.append(el('span', { class: 'tag' }, '#' + t));
   if ((n.images || []).length) meta.append(el('span', { class: 'muted' }, `🖼 ${n.images.length}`));
   if (n.starred && !opts.pageLabel) meta.append(el('span', { class: 'star-on' }, '★'));
+  const { total } = M.stepCounts(n);
+  const open = total > 0 && !ui.collapsed.has(n.id);
+  if (total) meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide sub-notes' : 'Show sub-notes' }, `${open ? '▾' : '▸'} ${total}`));
   if (meta.childNodes.length) main.append(meta);
-  row.append(el('span', { class: 'note-icon', 'aria-hidden': 'true' }, '▤'), main, el('button', { class: 'more', 'aria-label': 'Note menu', title: 'More' }, '⋯'));
-  return [row];
+  row.append(
+    el('span', { class: 'note-icon', 'aria-hidden': 'true' }, '▤'),
+    main,
+    el('button', { class: 'item-add', 'aria-label': 'Add a sub-note', title: 'Add a sub-note' }, '+'),
+    el('button', { class: 'more', 'aria-label': 'Note menu', title: 'More' }, '⋯')
+  );
+  return open ? [row, stepsInline(n)] : [row];
 }
 
 // ---------- sections ----------
@@ -248,13 +262,13 @@ export function renderFocus(box) {
 const DOUBLE_MS = 400;
 let lastTap = { id: null, t: 0 };
 
-// Which key was pressed: 'item' for Ctrl+Enter (a new line below), 'step' for
-// Ctrl+Shift+Enter (a new subtask), 'enter' for a plain Enter.
-// In a Reference note, Ctrl+Enter is a line break instead (first line title, rest body).
-function enterKind(e, note = false) {
+// The same keys on every page, in every line you type in:
+// Enter saves and opens a new line below, Ctrl+Enter (Cmd+Enter) saves and opens a line
+// under it (a subtask, or a sub-note in Reference), Shift+Enter is a line break.
+function enterKind(e) {
   if (e.key !== 'Enter' || e.isComposing) return null;
-  if ((e.ctrlKey || e.metaKey) && note) return 'break';
-  if (e.ctrlKey || e.metaKey) return e.shiftKey ? 'step' : 'item';
+  if (e.shiftKey && !(e.ctrlKey || e.metaKey)) return 'break';
+  if (e.ctrlKey || e.metaKey) return 'sub';
   return 'enter';
 }
 
@@ -262,6 +276,9 @@ export function insertBreak(ta) {
   ta.setRangeText('\n', ta.selectionStart, ta.selectionEnd, 'end');
   ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+const isEmptyBackspace = (e, ta) => e.key === 'Backspace' && !ta.value && !e.isComposing;
+const cleanText = (ta) => ta.value.replace(/\r/g, '').trim();
 
 function pageList(page) {
   return document.querySelector(`.page[data-page="${page}"] .list`);
@@ -276,8 +293,9 @@ function rowParts(page, id) {
   return { row, steps };
 }
 
-// Edit a row's text in place. Enter or clicking away saves, Esc cancels.
-// Ctrl+Enter saves and opens a new line below; Ctrl+Shift+Enter saves and opens a new subtask.
+// Edit a row's text in place. Clicking away saves, Esc cancels, Enter / Ctrl+Enter save and
+// open the next line, Shift+Enter adds a line (extra lines go into the task's note or the
+// note's body). Backspace in an emptied line deletes the task or note (Undo brings it back).
 // Prefixes work here too ("e milk" moves it to Errands, "A >> B" adds a follow-up).
 export function startInlineEdit(row, rec) {
   if (ui.inlineEdit) {
@@ -286,9 +304,8 @@ export function startInlineEdit(row, rec) {
   }
   const titleEl = row.querySelector('.row-title');
   if (!titleEl) return;
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': 'Edit text' });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', 'aria-label': 'Edit text' });
   ta.value = rec.title || '';
-  const isNote = rec.type === 'note';
   titleEl.replaceWith(ta);
   row.classList.add('editing');
   let finished = false;
@@ -296,7 +313,7 @@ export function startInlineEdit(row, rec) {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
-    const v = isNote ? ta.value.replace(/\r/g, '').trim() : ta.value.replace(/\n/g, ' ').trim();
+    const v = cleanText(ta);
     let id = rec.id;
     if (save && v && v !== rec.title && store.get(rec.id)) {
       if (rec.resurfaced) await M.clearResurfaced(rec.id);
@@ -311,22 +328,34 @@ export function startInlineEdit(row, rec) {
       }
     }
     const cur = id && store.get(id);
-    if (next && cur) {
+    if (next && cur && !cur.done) {
       renderSync();
-      if (next === 'item') return openNewLine({ page: cur.page, afterId: cur.id, sectionId: cur.type === 'note' ? cur.sectionId || null : M.effectiveSection(cur) });
-      if (next === 'step' && cur.type === 'item') return openNewStep(cur.id);
+      if (next === 'enter') return openNewLine({ page: cur.page, afterId: cur.id, sectionId: cur.type === 'note' ? cur.sectionId || null : M.effectiveSection(cur) });
+      if (next === 'sub') return openNewStep(cur.id);
     }
     render();
   };
+  const remove = async () => {
+    if (finished) return;
+    finished = true;
+    if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
+    if (store.get(rec.id)) {
+      await M.deleteRecords([rec.id], 'Delete');
+      done(rec.type === 'note' ? 'Note deleted' : 'Deleted');
+    } else render();
+  };
   ui.inlineEdit = { id: rec.id, finish, cancel: () => finish(false) };
   ta.addEventListener('keydown', (e) => {
-    const k = enterKind(e, isNote);
+    const k = enterKind(e);
     if (k === 'break') {
       e.preventDefault();
       insertBreak(ta);
     } else if (k) {
       e.preventDefault();
-      finish(true, k === 'enter' ? null : k);
+      finish(true, k);
+    } else if (isEmptyBackspace(e, ta)) {
+      e.preventDefault();
+      remove();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -339,12 +368,14 @@ export function startInlineEdit(row, rec) {
   ta.selectionStart = ta.selectionEnd = ta.value.length;
 }
 
-// A blank line for typing something new. Enter saves it and opens another;
-// Esc, an empty Enter or clicking away with nothing typed closes it.
-function blankLine({ place, cls, label, save, onNext, note = false }) {
+// A blank line for typing something new. Enter or Ctrl+Enter with text saves it and opens
+// the next line; Esc, an empty Enter, Backspace on the empty line or clicking away with
+// nothing typed closes it. Ctrl+Enter on the empty line calls onEmptySub (a subtask line
+// moves in a level), or does nothing.
+function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = null }) {
   if (ui.inlineEdit) ui.inlineEdit.finish(true);
   const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', placeholder: label, 'aria-label': label });
-  const box = el('div', { class: cls }, ta);
+  const box = el('div', { class: cls, style }, ta);
   place(box);
   let finished = false;
   let own = null;
@@ -352,11 +383,10 @@ function blankLine({ place, cls, label, save, onNext, note = false }) {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit === own) ui.inlineEdit = null;
-    const v = note ? ta.value.replace(/\r/g, '').trim() : ta.value.replace(/\n/g, ' ').trim();
+    const v = cleanText(ta);
     const res = mode && v ? await save(v) : null;
     box.remove();
-    // Enter with text, Ctrl+Enter or Ctrl+Shift+Enter opens the next line.
-    if (mode && mode !== 'blur' && (v || mode !== 'enter')) {
+    if ((mode === 'enter' || mode === 'sub') && v) {
       renderSync();
       onNext(mode, res);
       return;
@@ -367,14 +397,17 @@ function blankLine({ place, cls, label, save, onNext, note = false }) {
   own = { id: '__new__', finish: (keep) => finish(keep ? 'blur' : null), cancel: () => finish(null) };
   ui.inlineEdit = own;
   ta.addEventListener('keydown', (e) => {
-    const k = enterKind(e, note);
+    const k = enterKind(e);
     if (k === 'break') {
       e.preventDefault();
       insertBreak(ta);
+    } else if (k === 'sub' && !cleanText(ta)) {
+      e.preventDefault();
+      if (onEmptySub) onEmptySub(box);
     } else if (k) {
       e.preventDefault();
       finish(k);
-    } else if (e.key === 'Escape') {
+    } else if (isEmptyBackspace(e, ta) || e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       finish(null);
@@ -407,22 +440,30 @@ export function openNewLine({ page, sectionId = null, afterId = null }) {
     place,
     cls: 'row new-row' + (isNote ? ' note' : ' item'),
     label: isNote ? 'New note' : 'New task',
-    note: isNote,
     save: (text) => (afterId ? M.addItemAfter(afterId, text) : M.addToSection(page, sectionId, text)),
     onNext: (mode, res) => {
       const rec = res && (res.note || res.item);
       const stayed = rec && !res.step && (res.sectionId || null) === (sectionId || null);
       if (res && !stayed) done(res.step ? `Added a subtask to ${res.item.title}` : `Added to ${res.sectionId && store.get(res.sectionId) ? M.sectionLabel(store.get(res.sectionId)) : TOP_NAMES[page]}`);
-      if (mode === 'step' && stayed && res.item) return openNewStep(res.item.id);
+      if (mode === 'sub' && stayed) return openNewStep(rec.id);
       openNewLine({ page, sectionId, afterId: stayed ? rec.id : afterId });
     },
   });
 }
 
-// A new subtask at the end of a task's subtasks (opens them if hidden).
-export function openNewStep(itemId) {
+// The last step in the run that starts at index k (the step and everything indented under it).
+function subtreeEnd(steps, k) {
+  const base = steps[k].level || 0;
+  let j = k;
+  while (j + 1 < steps.length && (steps[j + 1].level || 0) > base) j++;
+  return j;
+}
+
+// A new subtask (or sub-note, in Reference) on a task or note. At the end of the list by
+// default; after afterId as its next sibling, or as its first child when child is set.
+export function openNewStep(itemId, { afterId = null, child = false } = {}) {
   const it = store.get(itemId);
-  if (!it || it.type !== 'item') return render();
+  if (!it || (it.type !== 'item' && it.type !== 'note')) return render();
   if (ui.collapsed.delete(itemId)) {
     persist();
     renderSync();
@@ -434,16 +475,96 @@ export function openNewStep(itemId) {
     box = el('div', { class: 'steps-inline', dataset: { item: itemId } });
     row.after(box);
   }
+  const all = it.steps || [];
+  const k = afterId ? all.findIndex((s) => s.id === afterId) : -1;
+  let lvl = 0;
+  let anchorId = null;
+  if (k >= 0) {
+    const base = all[k].level || 0;
+    lvl = child ? Math.min(base + 1, 3) : base;
+    const j = child ? k : subtreeEnd(all, k);
+    // the last step at or before j that shows in the list
+    for (let x = j; x >= 0 && !anchorId; x--) if ((all[x].text || '').trim()) anchorId = all[x].id;
+  }
+  const anchor = anchorId && box.querySelector(`.step-li[data-step="${anchorId}"]`);
+  const isNote = it.type === 'note';
   blankLine({
-    place: (b) => box.append(b),
-    cls: 'step-li new-step',
-    label: 'New subtask',
-    save: (text) => M.addStep(itemId, text),
-    onNext: (mode) => {
-      if (mode === 'item') return openNewLine({ page: it.page, afterId: itemId, sectionId: M.effectiveSection(it) });
-      openNewStep(itemId);
+    place: (b) => (anchor ? anchor.after(b) : k >= 0 ? box.prepend(b) : box.append(b)),
+    cls: 'step-li new-step' + (isNote ? ' sub-note' : ''),
+    style: `--lvl:${lvl}`,
+    label: isNote ? 'New sub-note' : 'New subtask',
+    save: (text) => (k >= 0 ? M.addStep(itemId, text, { afterId, child, level: lvl }) : M.addStep(itemId, text, { level: lvl })),
+    onEmptySub: (b) => {
+      lvl = Math.min(lvl + 1, 3);
+      b.style.setProperty('--lvl', lvl);
+    },
+    onNext: (mode, st) => {
+      if (!st) return render();
+      openNewStep(itemId, { afterId: st.id, child: mode === 'sub' });
     },
   });
+}
+
+// Edit a subtask or sub-note right in the list. Same keys as everywhere: Enter adds the next
+// one, Ctrl+Enter one under it, Shift+Enter a line break, Backspace in an emptied line
+// deletes it, Esc cancels, clicking away saves.
+export function startStepEdit(stepEl, itemId, stepId) {
+  const it = store.get(itemId);
+  const step = it && (it.steps || []).find((s) => s.id === stepId);
+  if (!step) return;
+  const key = `${itemId}:${stepId}`;
+  if (ui.inlineEdit) {
+    if (ui.inlineEdit.id === key) return;
+    ui.inlineEdit.finish(true);
+  }
+  const textEl = stepEl.querySelector('.step-t');
+  if (!textEl) return;
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', 'aria-label': 'Edit text' });
+  ta.value = step.text || '';
+  textEl.replaceWith(ta);
+  stepEl.classList.add('editing');
+  let finished = false;
+  const finish = async (save, next = null) => {
+    if (finished) return;
+    finished = true;
+    if (ui.inlineEdit?.id === key) ui.inlineEdit = null;
+    const v = cleanText(ta);
+    if (save && v && v !== step.text) await M.setStepText(itemId, stepId, v);
+    if (next && store.get(itemId)) {
+      renderSync();
+      return openNewStep(itemId, { afterId: stepId, child: next === 'sub' });
+    }
+    render();
+  };
+  const remove = async () => {
+    if (finished) return;
+    finished = true;
+    if (ui.inlineEdit?.id === key) ui.inlineEdit = null;
+    await M.deleteStep(itemId, stepId);
+    done(it.type === 'note' ? 'Sub-note deleted' : 'Subtask deleted');
+  };
+  ui.inlineEdit = { id: key, finish, cancel: () => finish(false) };
+  ta.addEventListener('keydown', (e) => {
+    const k = enterKind(e);
+    if (k === 'break') {
+      e.preventDefault();
+      insertBreak(ta);
+    } else if (k) {
+      e.preventDefault();
+      finish(true, k);
+    } else if (isEmptyBackspace(e, ta)) {
+      e.preventDefault();
+      remove();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(false);
+    }
+  });
+  ta.addEventListener('blur', () => finish(true));
+  autoGrow(ta);
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
 }
 
 export function bindListEvents(root) {
@@ -464,6 +585,13 @@ export function bindListEvents(root) {
         row.classList.add('completing');
         setTimeout(() => complete(id), 180);
       }
+      return;
+    }
+    const stepEl = target.closest('.step-li[data-step]');
+    if (stepEl && !target.classList.contains('step-cb')) {
+      if (target.closest('.inline-edit') || ui.dragging) return;
+      const itemId = stepEl.closest('.steps-inline')?.dataset.item;
+      if (itemId) startStepEdit(stepEl, itemId, stepEl.dataset.step);
       return;
     }
     if (target.classList.contains('step-cb')) {

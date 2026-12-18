@@ -507,6 +507,13 @@ function noteView(rec) {
   chips.append(el('button', { class: 'chip', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? sec.name : TOP_NAMES.reference}`));
   box.append(chips);
   box.append(tagsEditor(rec, hlq));
+  const subs = (rec.steps || []).filter((x) => (x.text || '').trim());
+  if (subs.length) {
+    // Sub-notes are edited in the list (click one); here they are shown for reading.
+    const list = el('div', { class: 'sub-notes-view hl-target' });
+    for (const x of subs) list.append(el('div', { class: 'step-li sub-note', style: `--lvl:${x.level || 0}` }, el('span', { class: 'step-dot', 'aria-hidden': 'true' }, '•'), el('span', { class: 'step-t', html: richText(x.text, hlq) })));
+    box.append(list);
+  }
   box.append(bodyEditor(rec, 'body', '+ Write something', hlq));
   box.append(imagesView(rec, true));
   box.append(el('div', { class: 'detail-foot' }, `Added ${new Date(rec.createdAt || Date.now()).toLocaleDateString()} · Changed ${new Date(rec.updatedAt || Date.now()).toLocaleString()}`));

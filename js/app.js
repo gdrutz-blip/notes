@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -80,13 +80,6 @@ function captureBar(page) {
   input.addEventListener('input', update);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
-      if (isRef && (e.ctrlKey || e.metaKey)) {
-        // Ctrl+Enter is a line break in a note (Enter alone adds it)
-        e.preventDefault();
-        input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end');
-        update();
-        return;
-      }
       if (isRef && (e.shiftKey || isTouch())) return; // new line in a note
       e.preventDefault();
       submit();

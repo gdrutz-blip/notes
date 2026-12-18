@@ -70,8 +70,10 @@ export async function seedDefaults() {
 const plainItem = (i) =>
   !i.done && !(i.note || '').trim() && !(i.steps || []).length && !i.due && !i.showOn && !(i.followUps || []).length && !(i.images || []).length && !i.starred && !i.resurfaced;
 
+const plainNote = (n) => !(n.images || []).length && !(n.tags || []).length && !n.starred && !(n.steps || []).filter((s) => (s.text || '').trim()).length;
+
 export async function foldSubsections() {
-  const subs = store.all('section').filter((x) => x.parentId && x.page !== 'reference');
+  const subs = store.all('section').filter((x) => x.parentId);
   if (!subs.length) return 0;
   const top = (x) => {
     let cur = x;
@@ -86,7 +88,41 @@ export async function foldSubsections() {
     const parent = top(sub);
     const parentId = parent ? parent.id : null;
     const page = sub.page;
-    {
+    if (page === 'reference') {
+      // A Reference subsection becomes a note in its parent section, and its plain notes
+      // become that note's sub-notes. Notes with more to them (tags, pictures, a star,
+      // sub-notes of their own) move up to the parent section as they are.
+      const inSub = store.all('note').filter((n) => n.sectionId === sub.id).sort(byOrder);
+      const noteId = 'f-' + sub.id;
+      const existing = latest(noteId);
+      if (!inSub.length && !existing && sub.rev === '0') {
+        put(store.tombstone(sub));
+        continue;
+      }
+      const note = existing || {
+        id: noteId,
+        type: 'note',
+        page: 'reference',
+        sectionId: parentId,
+        title: sub.name.replace(/^@/, ''),
+        body: '',
+        tags: [],
+        images: [],
+        steps: [],
+        order: (parentId ? Math.max(0, ...notesIn(parentId).map((n) => n.order ?? 0)) : topOrder('reference', null, 'note')) + 1 + (sub.order || 0) / 100,
+      };
+      const steps = [...(note.steps || [])];
+      for (const n of inSub) {
+        if (plainNote(n)) {
+          const text = (n.title || '').trim() + ((n.body || '').trim() ? '\n' + n.body.trim() : '');
+          if (text.trim() && !steps.some((st) => st.id === 'f-' + n.id)) steps.push({ id: 'f-' + n.id, text: text.trim(), level: 0, done: false });
+          put(store.tombstone(n));
+        } else {
+          put({ ...n, sectionId: parentId });
+        }
+      }
+      put({ ...note, steps });
+    } else {
       const inSub = store.all('item').filter((i) => i.sectionId === sub.id).sort(byOrder);
       const taskId = 'f-' + sub.id;
       const existing = latest(taskId);
@@ -461,7 +497,7 @@ export async function updateItem(id, patch, label = null) {
 // Editing a title works like capture: a prefix moves the item.
 // Removing a prefix never moves it back.
 export async function setTitle(id, text) {
-  const cur = store.get(id);
+  let cur = store.get(id);
   if (!cur) return null;
   if (cur.type === 'note') {
     // Lines after the first (Ctrl+Enter) go to the top of the note's body.
@@ -477,22 +513,27 @@ export async function setTitle(id, text) {
     if (nt.title !== cur.title || body !== cur.body) await store.save({ ...cur, title: nt.title, body }, 'Edit note');
     return { moved: false };
   }
-  const parts = text.split('>>').map((p) => p.trim());
+  // Lines after the first (Shift+Enter) go to the top of the task's note.
+  const ml = splitNote(text);
+  const parts = ml.title.split('>>').map((p) => p.trim());
   const main = parts.shift();
   const extraFollow = parts.filter(Boolean);
   const parsed = parseLine(cur.page, main);
   const title = parsed.title.trim();
   if (!title) return { moved: false };
+  if (ml.body) {
+    cur = { ...cur, note: ml.body + ((cur.note || '').trim() ? '\n' + cur.note : '') };
+  }
   const followUps = [...(cur.followUps || []), ...extraFollow];
   if (parsed.dest.itemId) {
     // "@Costco milk": a plain task becomes a subtask of Costco. Anything with more to it
     // (or the task itself) just keeps the new title.
     const target = store.get(parsed.dest.itemId);
-    if (target && target.id !== cur.id && plainItem({ ...cur, followUps })) {
+    if (target && target.id !== cur.id && !ml.body && plainItem({ ...cur, followUps })) {
       await store.save([{ ...target, steps: [...(target.steps || []), newStep(title)] }, store.tombstone(cur)], 'Make subtask');
       return { moved: true, sectionId: target.sectionId || null, intoTask: target.title, intoId: target.id };
     }
-    if (title !== cur.title || extraFollow.length) await store.save({ ...cur, title: main.trim(), followUps }, 'Edit item');
+    if (title !== cur.title || extraFollow.length || ml.body) await store.save({ ...cur, title: main.trim(), followUps }, 'Edit item');
     return { moved: false };
   }
   if (parsed.prefixed) {
@@ -504,7 +545,7 @@ export async function setTitle(id, text) {
     );
     return { moved, sectionId };
   }
-  if (title !== cur.title || extraFollow.length) await store.save({ ...cur, title, followUps }, 'Edit item');
+  if (title !== cur.title || extraFollow.length || ml.body) await store.save({ ...cur, title, followUps }, 'Edit item');
   return { moved: false };
 }
 
@@ -629,19 +670,17 @@ export async function moveTo(id, dest) {
   return { record: recs[recs.length - 1], sectionId };
 }
 
-// Item → Reference note. The item text becomes the title; context note and
-// steps go into the body so nothing is lost. Same id, so undo and search keep working.
+// Item → Reference note. The item text becomes the title, its note the body and its
+// subtasks the note's sub-notes, so nothing is lost. Same id, so undo and search keep working.
 export function itemToNote(it, sectionId) {
-  const lines = [];
-  if (it.note) lines.push(it.note);
-  for (const s of it.steps || []) lines.push(`${'  '.repeat(s.level || 0)}[${s.done ? 'x' : ''}] ${s.text}`);
   return {
     id: it.id,
     type: 'note',
     page: 'reference',
     sectionId: sectionId || null,
     title: it.title,
-    body: lines.join('\n'),
+    body: it.note || '',
+    steps: (it.steps || []).map((s) => ({ id: s.id, text: s.text, level: s.level || 0, done: !!s.done })),
     tags: [],
     images: [],
     starred: !!it.starred,
@@ -659,7 +698,7 @@ export function noteToItem(n, page, sectionId) {
     sectionId: sectionId || null,
     title: n.title,
     note: n.body || '',
-    steps: [],
+    steps: (n.steps || []).map((s) => ({ ...s, done: !!s.done })),
     followUps: [],
     done: false,
     images: n.images || [],
@@ -779,12 +818,12 @@ export async function addItemAfter(afterId, text) {
   if (!ref || (ref.type !== 'item' && ref.type !== 'note') || !text || !text.trim()) return null;
   // Only "@name" moves it elsewhere; letter shortcuts don't apply when adding in place.
   if (/^\s*@\S/.test(text)) return capture(ref.page, text);
-  const parts = text.split('>>').map((x) => x.trim());
-  const nt = ref.type === 'note' ? splitNote(text) : null;
-  const title = nt ? nt.title : parts.shift();
+  const nt = splitNote(text);
+  const parts = nt.title.split('>>').map((x) => x.trim());
+  const title = ref.type === 'note' ? nt.title : parts.shift();
   if (!title) return null;
   const sid = ref.type === 'note' ? ref.sectionId || null : effectiveSection(ref);
-  const rec = nt ? newNoteRec(sid, title, nt.body) : newItem(ref.page, sid, title, { followUps: parts.filter(Boolean) });
+  const rec = ref.type === 'note' ? newNoteRec(sid, title, nt.body) : newItem(ref.page, sid, title, { followUps: parts.filter(Boolean), note: nt.body || '' });
   const list = ref.type === 'note' ? notesIn(sid) : activeItems(ref.page, sid);
   const k = list.findIndex((r) => r.id === afterId);
   const next = k >= 0 ? list[k + 1] : null;
@@ -821,21 +860,61 @@ export async function addToSection(page, sectionId, text) {
     await store.save(note, 'Add note');
     return { note, sectionId: sid };
   }
-  const parts = text.split('>>').map((x) => x.trim());
+  const nt = splitNote(text);
+  const parts = nt.title.split('>>').map((x) => x.trim());
   const title = parts.shift();
   if (!title) return null;
-  const item = newItem(page, sid, title, { followUps: parts.filter(Boolean) });
+  const item = newItem(page, sid, title, { followUps: parts.filter(Boolean), note: nt.body || '' });
   await store.save(item, 'Add item');
   return { item, sectionId: sid };
 }
 
-// Add a subtask to the end of a task (Ctrl+Shift+Enter).
-export async function addStep(itemId, text) {
+// Add a subtask to a task, or a sub-note to a Reference note. By default it goes at the end.
+// With afterId it goes after that step: as its first child when child is set (Ctrl+Enter),
+// otherwise after the step and everything under it (Enter).
+export async function addStep(itemId, text, { level = null, afterId = null, child = false } = {}) {
   const cur = store.get(itemId);
-  if (!cur || cur.type !== 'item' || !text || !text.trim()) return null;
-  const st = newStep(text.trim());
-  await updateItem(itemId, { steps: [...(cur.steps || []), st] }, 'Add subtask');
+  if (!cur || (cur.type !== 'item' && cur.type !== 'note') || !text || !text.trim()) return null;
+  const steps = [...(cur.steps || [])];
+  let at = steps.length;
+  let lvl = level ?? 0;
+  const k = afterId ? steps.findIndex((s) => s.id === afterId) : -1;
+  if (k >= 0) {
+    const base = steps[k].level || 0;
+    if (child) {
+      lvl = level ?? Math.min(base + 1, 3);
+      at = k + 1;
+    } else {
+      lvl = level ?? base;
+      at = k + 1;
+      while (at < steps.length && (steps[at].level || 0) > base) at++;
+    }
+  }
+  const st = newStep(text.replace(/\r/g, '').trim(), Math.max(0, Math.min(lvl, 3)));
+  steps.splice(at, 0, st);
+  await updateItem(itemId, { steps }, cur.type === 'note' ? 'Add sub-note' : 'Add subtask');
   return st;
+}
+
+export async function setStepText(itemId, stepId, text) {
+  const cur = store.get(itemId);
+  if (!cur) return null;
+  const t = (text || '').replace(/\r/g, '').trim();
+  const steps = (cur.steps || []).map((s) => (s.id === stepId ? { ...s, text: t } : s));
+  return updateItem(itemId, { steps }, 'Edit');
+}
+
+// Remove one step; anything indented under it moves up a level.
+export async function deleteStep(itemId, stepId) {
+  const cur = store.get(itemId);
+  if (!cur) return null;
+  const steps = [...(cur.steps || [])];
+  const k = steps.findIndex((s) => s.id === stepId);
+  if (k < 0) return null;
+  const base = steps[k].level || 0;
+  for (let j = k + 1; j < steps.length && (steps[j].level || 0) > base; j++) steps[j] = { ...steps[j], level: Math.max(0, (steps[j].level || 0) - 1) };
+  steps.splice(k, 1);
+  return updateItem(itemId, { steps }, 'Delete');
 }
 
 export function newStep(text = '', level = 0) {
