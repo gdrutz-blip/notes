@@ -1,7 +1,7 @@
 // One global search across everything, including Done and Tickler.
 import * as store from './store.js';
 import { isTickled, sectionLabel } from './model.js';
-import { todayStr } from './util.js';
+import { todayStr, topLabel } from './util.js';
 
 export function search(query, limit = 150) {
   const q = query.trim().toLowerCase();
@@ -56,5 +56,5 @@ export function search(query, limit = 150) {
 export function where(rec) {
   if (rec.type === 'contact') return 'Contacts';
   const s = rec.sectionId && store.get(rec.sectionId);
-  return s ? sectionLabel(s) : 'Top of list';
+  return s ? sectionLabel(s) : topLabel(rec.page);
 }
