@@ -196,7 +196,6 @@ export function sectionMenu(anchor, s) {
     anchor,
     [
       { label: 'Rename', onClick: () => renameSec(s) },
-      ...(s.page === 'reference' && !s.parentId ? [{ label: 'Add subsection', onClick: () => newSubsection(s) }] : []),
       { label: 'Move up', disabled: i <= 0, onClick: async () => { await M.moveSection(s.id, -1); done('Section moved'); } },
       { label: 'Move down', disabled: i >= sibs.length - 1, onClick: async () => { await M.moveSection(s.id, 1); done('Section moved'); } },
       { label: 'Delete…', danger: true, onClick: () => deleteSec(s) },
@@ -221,21 +220,6 @@ export async function newSection(page) {
     ui.shownEmpty.add(s.id);
     persist();
     done(`Section ${s.name} added`);
-    return s;
-  }
-  return null;
-}
-
-// Reference only: a subsection inside a top-level section.
-export async function newSubsection(parent) {
-  const name = await promptText(`New subsection in ${parent.name}`, { placeholder: 'e.g. Insurance', okLabel: 'Add' });
-  if (name && name.trim()) {
-    const s = await M.addSection(parent.page, name, parent.id);
-    ui.open[parent.id] = true;
-    ui.open[s.id] = true;
-    ui.shownEmpty.add(s.id);
-    persist();
-    done(`Subsection ${s.name} added`);
     return s;
   }
   return null;
