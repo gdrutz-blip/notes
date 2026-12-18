@@ -418,6 +418,16 @@ export function topOrder(page, sectionId, type = 'item') {
   return Math.min(...list.map((i) => i.order ?? 0)) - 1;
 }
 
+// New things go at the bottom of their section (his ask, Dec 18).
+export function endOrder(page, sectionId, type = 'item') {
+  const list =
+    type === 'note'
+      ? store.all('note').filter((n) => effectiveNoteSection(n) === (sectionId || null))
+      : store.all('item').filter((i) => i.page === page && !i.done && effectiveSection(i) === (sectionId || null));
+  if (!list.length) return 0;
+  return Math.max(...list.map((i) => i.order ?? 0)) + 1;
+}
+
 // ---------- actions ----------
 
 function newItem(page, sectionId, title, extra = {}) {
@@ -430,7 +440,7 @@ function newItem(page, sectionId, title, extra = {}) {
     note: '',
     steps: [],
     followUps: [],
-    order: topOrder(page, sectionId),
+    order: endOrder(page, sectionId),
     done: false,
     ...extra,
   };
@@ -468,7 +478,7 @@ export async function capture(page, text) {
       body: title ? body : body.split('\n').slice(1).join('\n'),
       tags: [],
       images: [],
-      order: topOrder('reference', sectionId, 'note'),
+      order: endOrder('reference', sectionId, 'note'),
     };
     await store.save([...created, note], 'Add note');
     return { note, sectionId, newSection: created[0] || null };
@@ -833,7 +843,7 @@ export async function addItemAfter(afterId, text) {
 }
 
 function newNoteRec(sectionId, title, body = '') {
-  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body, tags: [], images: [], order: topOrder('reference', sectionId, 'note') };
+  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body, tags: [], images: [], order: endOrder('reference', sectionId, 'note') };
 }
 
 // A note typed with line breaks (Ctrl+Enter): the first line is the title, the rest is the body.
@@ -846,7 +856,7 @@ export function splitNote(text) {
   return { title: (b.shift() || '').trim(), body: b.join('\n').replace(/^\n+/, '') };
 }
 
-// Quick add from a section's + button: lands at the top of that section
+// Quick add from a section's + button: lands at the bottom of that section
 // (sectionId null is the To Do group). A shortcut prefix still wins.
 export async function addToSection(page, sectionId, text) {
   if (!text || !text.trim()) return null;
@@ -915,6 +925,30 @@ export async function deleteStep(itemId, stepId) {
   for (let j = k + 1; j < steps.length && (steps[j].level || 0) > base; j++) steps[j] = { ...steps[j], level: Math.max(0, (steps[j].level || 0) - 1) };
   steps.splice(k, 1);
   return updateItem(itemId, { steps }, 'Delete');
+}
+
+// Drag a task onto another task (or a note onto a note) to make it a subtask (sub-note).
+// Its own subtasks come along one level in; a task's note or a note's body joins its text
+// on a new line. Things with more to them (dates, follow-ups, pictures, tags) stay as they are.
+export function canNest(id, targetId) {
+  const a = store.get(id);
+  const b = store.get(targetId);
+  if (!a || !b || a.id === b.id || a.type !== b.type || a.done || b.done) return false;
+  if (a.type === 'item') return !a.due && !a.showOn && !(a.followUps || []).length && !(a.images || []).length;
+  if (a.type === 'note') return !(a.images || []).length && !(a.tags || []).length;
+  return false;
+}
+
+export async function nestInto(id, targetId) {
+  if (!canNest(id, targetId)) return null;
+  const a = store.get(id);
+  const b = store.get(targetId);
+  const extra = ((a.type === 'note' ? a.body : a.note) || '').trim();
+  const text = (a.title || '').trim() + (extra ? '\n' + extra : '');
+  const steps = [...(b.steps || []).filter((s) => (s.text || '').trim()), { id: uid('t'), text, level: 0, done: false }];
+  for (const s of a.steps || []) if ((s.text || '').trim()) steps.push({ ...s, level: Math.min((s.level || 0) + 1, 3) });
+  await store.save([{ ...b, steps }, store.tombstone(a)], a.type === 'note' ? 'Make sub-note' : 'Make subtask');
+  return store.get(targetId);
 }
 
 export function newStep(text = '', level = 0) {
