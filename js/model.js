@@ -418,16 +418,6 @@ export function topOrder(page, sectionId, type = 'item') {
   return Math.min(...list.map((i) => i.order ?? 0)) - 1;
 }
 
-// New things go at the bottom of their section (his ask, Dec 18).
-export function endOrder(page, sectionId, type = 'item') {
-  const list =
-    type === 'note'
-      ? store.all('note').filter((n) => effectiveNoteSection(n) === (sectionId || null))
-      : store.all('item').filter((i) => i.page === page && !i.done && effectiveSection(i) === (sectionId || null));
-  if (!list.length) return 0;
-  return Math.max(...list.map((i) => i.order ?? 0)) + 1;
-}
-
 // ---------- actions ----------
 
 function newItem(page, sectionId, title, extra = {}) {
@@ -440,7 +430,7 @@ function newItem(page, sectionId, title, extra = {}) {
     note: '',
     steps: [],
     followUps: [],
-    order: endOrder(page, sectionId),
+    order: topOrder(page, sectionId),
     done: false,
     ...extra,
   };
@@ -478,7 +468,7 @@ export async function capture(page, text) {
       body: title ? body : body.split('\n').slice(1).join('\n'),
       tags: [],
       images: [],
-      order: endOrder('reference', sectionId, 'note'),
+      order: topOrder('reference', sectionId, 'note'),
     };
     await store.save([...created, note], 'Add note');
     return { note, sectionId, newSection: created[0] || null };
@@ -843,7 +833,7 @@ export async function addItemAfter(afterId, text) {
 }
 
 function newNoteRec(sectionId, title, body = '') {
-  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body, tags: [], images: [], order: endOrder('reference', sectionId, 'note') };
+  return { id: uid('n'), type: 'note', page: 'reference', sectionId: sectionId || null, title: title.trim(), body, tags: [], images: [], order: topOrder('reference', sectionId, 'note') };
 }
 
 // A note typed with line breaks (Ctrl+Enter): the first line is the title, the rest is the body.
@@ -856,7 +846,7 @@ export function splitNote(text) {
   return { title: (b.shift() || '').trim(), body: b.join('\n').replace(/^\n+/, '') };
 }
 
-// Quick add from a section's + button: lands at the bottom of that section
+// Quick add from a section's + button: lands at the top of that section
 // (sectionId null is the To Do group). A shortcut prefix still wins.
 export async function addToSection(page, sectionId, text) {
   if (!text || !text.trim()) return null;
