@@ -105,7 +105,8 @@ function sectionBlock(s, t) {
   const count = M.sectionCount(s, t);
   const open = isOpen(s.id);
   const classes = ['sec'];
-  if (!count && !ui.shownEmpty.has(s.id)) classes.push('empty');
+  // Reference sections stay in view even when empty, so a new (sub)section doesn't vanish.
+  if (!count && !ui.shownEmpty.has(s.id) && s.page !== 'reference') classes.push('empty');
   if (ui.flash.has(s.id)) classes.push('flash');
   if (s.parentId) classes.push('sub');
   const block = el('div', { class: classes.join(' '), dataset: { sectionId: s.id, page: s.page, parentId: s.parentId || '' } });

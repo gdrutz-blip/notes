@@ -60,7 +60,8 @@ export async function seedDefaults() {
   return n;
 }
 
-// Subsections are gone: a task with subtasks does that job now. Each subsection becomes a
+// Subsections are gone from Personal and Teaching: a task with subtasks does that job now.
+// Reference keeps its subsections (his ask, Dec 18), so they are left alone here. Each subsection becomes a
 // task in its parent section, and its plain items become that task's subtasks. Items with
 // more to them (a note, dates, steps, follow-ups, pictures, a star) move up to the parent
 // section as their own tasks, so nothing is lost. Reference notes move up and keep the
@@ -70,7 +71,7 @@ const plainItem = (i) =>
   !i.done && !(i.note || '').trim() && !(i.steps || []).length && !i.due && !i.showOn && !(i.followUps || []).length && !(i.images || []).length && !i.starred && !i.resurfaced;
 
 export async function foldSubsections() {
-  const subs = store.all('section').filter((x) => x.parentId);
+  const subs = store.all('section').filter((x) => x.parentId && x.page !== 'reference');
   if (!subs.length) return 0;
   const top = (x) => {
     let cur = x;
@@ -85,13 +86,7 @@ export async function foldSubsections() {
     const parent = top(sub);
     const parentId = parent ? parent.id : null;
     const page = sub.page;
-    if (page === 'reference') {
-      const tag = sub.name.replace(/^@/, '').trim().toLowerCase().replace(/\s+/g, '-');
-      for (const n of store.all('note').filter((x) => x.sectionId === sub.id)) {
-        const tags = n.tags || [];
-        put({ ...n, sectionId: parentId, tags: tag && !tags.includes(tag) ? [...tags, tag] : tags });
-      }
-    } else {
+    {
       const inSub = store.all('item').filter((i) => i.sectionId === sub.id).sort(byOrder);
       const taskId = 'f-' + sub.id;
       const existing = latest(taskId);
