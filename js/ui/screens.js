@@ -174,7 +174,7 @@ function statusText() {
     case 'offline':
       return 'Offline. Changes are saved here and will upload when you are back online.';
     case 'reconnect':
-      return 'Sign-in has lapsed. Changes are saved here and will upload once you reconnect.';
+      return 'Google sign-in lasts about an hour, so it has lapsed. Changes are saved here and upload once you tap reconnect.';
     case 'error':
       return `Sync will retry shortly (${s.error}). Changes are safe on this device.`;
     default:
