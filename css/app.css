@@ -195,7 +195,7 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 @media (prefers-color-scheme: dark) { .status-done { background: #333; } .status-tickler { background: #4a3a1a; color: #f0c77a; } }
 .preview { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .note-icon { color: var(--muted); width: 20px; text-align: center; flex: none; }
-.proj-toggle { color: var(--accent); font-weight: 600; font-size: 1em; }
+.proj-toggle { color: var(--accent); font-weight: 600; font-size: 1em; padding: 2px 10px; margin: -2px -10px -2px -6px; }
 .quick { display: inline-flex; gap: 2px; }
 .q-btn { text-decoration: none; padding: 0 3px; }
 .more {
