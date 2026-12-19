@@ -274,7 +274,7 @@ export async function newSection(page) {
   return null;
 }
 
-function deleteSec(s) {
+export function deleteSec(s) {
   const n = M.sectionCount(s);
   const all = M.sectionContents(s.id);
   const what = s.page === 'reference' ? 'note' : 'item';
