@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.1.4';
+export const APP_VERSION = '1.1.5';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);

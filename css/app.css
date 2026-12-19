@@ -230,6 +230,10 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 /* ---------- sections ---------- */
 .top-group { margin-bottom: 2px; }
 .top-empty { color: var(--muted); font-size: 0.85em; padding: 4px 6px 6px; }
+/* Reference: loose notes have no group heading, and every note reads as a heading with its sub-notes under it. */
+.top-group.bare > .sec-body { padding-left: 0; border-left: 0; margin-left: 0; }
+.page[data-page="reference"] .row.note .note-icon { display: none; }
+.page[data-page="reference"] .row.note .row-title { font-weight: 600; }
 .sec { margin: 2px 0; border-radius: 8px; }
 .sec.sub { margin-left: 16px; }
 .sec-head { display: flex; align-items: center; border-radius: 8px; }
