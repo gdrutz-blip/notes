@@ -1,17 +1,23 @@
 // Drag to reorder. Mouse: press and move. Touch: press and hold, then move.
 // Dropping on the middle of another task makes it a subtask there (a sub-note in Reference).
 // Sections drag by their heading, among the sections at the same level.
-// On a phone, dragging stays within the page you're on (use Move to go
-// between pages). On a computer, items can go between columns and into
-// empty sections, which show up as drop zones while dragging.
+// Holding a dragged item near the top or bottom of the list scrolls it. On a phone, holding
+// it at the left or right edge of the screen moves to the next page, where it can be dropped.
+// On a computer, items can go between columns and into empty sections, which show up as
+// drop zones while dragging.
 import * as store from '../store.js';
 import * as M from '../model.js';
 import { ui, render, persist } from './state.js';
 import { done, landed } from './actions.js';
+import { PAGES } from '../util.js';
 
 const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
 
-let drag = null; // { id, kind, page, ghost, startX, startY, target }
+let drag = null; // { id, kind, page, view, ghost, x, y, target }
+let tickTimer = null;
+const EDGE = 28; // px from the screen's side that turns the page
+const ZONE = 56; // px from the list's top or bottom that scrolls it
+const TURN_MS = 550;
 let hoverTimer = null;
 let hoverKey = null;
 
@@ -38,7 +44,8 @@ function startDrag(node, x, y) {
   ghost.style.left = rect.left + 'px';
   ghost.style.top = rect.top + 'px';
   document.body.append(ghost);
-  drag = { id: rec.id, kind: rec.type, page: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, target: null, phone: isPhone() };
+  drag = { id: rec.id, kind: rec.type, page: rec.page, view: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
+  startTicks();
   row.classList.add('drag-src');
   ui.dragging = true;
   document.body.classList.add('dragging');
@@ -58,7 +65,8 @@ function startSectionDrag(head, x, y) {
   ghost.style.left = rect.left + 'px';
   ghost.style.top = rect.top + 'px';
   document.body.append(ghost);
-  drag = { id: rec.id, kind: 'section', page: rec.page, parentId: rec.parentId || '', ghost, dx: x - rect.left, dy: y - rect.top, target: null, phone: isPhone() };
+  drag = { id: rec.id, kind: 'section', page: rec.page, view: rec.page, parentId: rec.parentId || '', ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
+  startTicks();
   block.classList.add('drag-src');
   ui.dragging = true;
   document.body.classList.add('dragging', 'dragging-section');
@@ -84,8 +92,74 @@ function clearIndicator() {
   document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
 }
 
+// While dragging: scroll the list when the finger or pointer rests near its top or bottom,
+// and on a phone turn to the next page after a moment at the screen's left or right edge.
+function startTicks() {
+  clearInterval(tickTimer);
+  tickTimer = setInterval(tick, 30);
+}
+
+function stopTicks() {
+  clearInterval(tickTimer);
+  tickTimer = null;
+}
+
+function listFor(page) {
+  return document.querySelector(`.page[data-page="${page}"]`);
+}
+
+function tick() {
+  if (!drag) return stopTicks();
+  const { x, y } = drag;
+  // Scroll up or down.
+  let pageEl = null;
+  if (drag.phone) pageEl = listFor(drag.view);
+  else {
+    drag.ghost.style.display = 'none';
+    pageEl = document.elementFromPoint(x, y)?.closest?.('.page') || null;
+    drag.ghost.style.display = '';
+  }
+  if (pageEl) {
+    const r = pageEl.getBoundingClientRect();
+    const cap = pageEl.querySelector(':scope > .capture');
+    const bottom = r.bottom - (cap ? cap.getBoundingClientRect().height : 0);
+    let dy = 0;
+    if (r.height && y < r.top + ZONE) dy = -Math.ceil(((r.top + ZONE - y) / ZONE) * 14);
+    else if (r.height && y > bottom - ZONE) dy = Math.ceil(((y - (bottom - ZONE)) / ZONE) * 14);
+    if (dy) {
+      const before = pageEl.scrollTop;
+      pageEl.scrollTop = before + dy;
+      if (pageEl.scrollTop !== before) moveDrag(x, y);
+    }
+  }
+  // Turn the page (phone, items only).
+  if (!drag.phone || drag.kind === 'section') return;
+  const w = window.innerWidth || document.documentElement.clientWidth;
+  const side = x < EDGE ? -1 : x > w - EDGE ? 1 : 0;
+  if (!side) {
+    drag.edge = null;
+    return;
+  }
+  const now = Date.now();
+  if (!drag.edge || drag.edge.side !== side) {
+    drag.edge = { side, at: now };
+    return;
+  }
+  if (now - drag.edge.at < TURN_MS) return;
+  const i = PAGES.indexOf(drag.view) + side;
+  drag.edge = { side, at: now + 400 }; // a short pause before it turns again
+  if (i < 0 || i >= PAGES.length) return;
+  drag.view = PAGES[i];
+  clearIndicator();
+  drag.target = null;
+  document.dispatchEvent(new CustomEvent('notes:page', { detail: drag.view }));
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (e) { /* ignore */ }
+}
+
 function moveDrag(x, y) {
   if (!drag) return;
+  drag.x = x;
+  drag.y = y;
   drag.ghost.style.left = x - drag.dx + 'px';
   drag.ghost.style.top = y - drag.dy + 'px';
   drag.ghost.style.display = 'none';
@@ -98,7 +172,7 @@ function moveDrag(x, y) {
   const pageEl = under.closest('.page');
   const page = pageEl?.dataset.page;
   if (!page) return;
-  if (drag.phone && page !== drag.page) return;
+  if (drag.phone && page !== drag.view) return;
   const row = under.closest('.row[data-id]');
   if (row && row.dataset.id !== drag.id && !row.closest('.focus-strip') && !row.closest('.sec.virtual')) {
     const r = row.getBoundingClientRect();
@@ -145,6 +219,7 @@ async function endDrag(commit = true) {
   if (!drag) return;
   const d = drag;
   drag = null;
+  stopTicks();
   clearTimeout(hoverTimer);
   hoverKey = null;
   d.ghost.remove();
@@ -201,46 +276,59 @@ export function bindDrag(root) {
   });
 
   // ----- touch: press and hold -----
+  // The move and end listeners go on the touched element itself: touch events keep going
+  // to it even if the list redraws under the finger, when they would no longer reach root.
   let hold = null;
+  let held = null; // the element the finger went down on
+  const onMove = (e) => {
+    const t = e.touches[0];
+    if (!t) return;
+    if (drag) {
+      e.preventDefault(); // no scrolling while dragging
+      moveDrag(t.clientX, t.clientY);
+      return;
+    }
+    if (hold && Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 8) {
+      clearTimeout(hold.timer);
+      hold = null;
+    }
+  };
+  const endTouch = (commit) => {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+    if (held) {
+      held.removeEventListener('touchmove', onMove);
+      held.removeEventListener('touchend', onEnd);
+      held.removeEventListener('touchcancel', onCancel);
+      held = null;
+    }
+    if (drag) endDrag(commit);
+  };
+  function onEnd(e) {
+    if (drag) e.preventDefault();
+    endTouch(true);
+  }
+  function onCancel() {
+    endTouch(false);
+  }
   root.addEventListener(
     'touchstart',
     (e) => {
       if (e.touches.length !== 1) return;
       const row = grabbable(e.target);
       if (!row) return;
+      endTouch(false);
       const t = e.touches[0];
+      held = e.target;
+      held.addEventListener('touchmove', onMove, { passive: false });
+      held.addEventListener('touchend', onEnd);
+      held.addEventListener('touchcancel', onCancel);
       hold = { row, x: t.clientX, y: t.clientY, timer: setTimeout(() => {
         if (hold && startDrag(hold.row, hold.x, hold.y)) moveDrag(hold.x, hold.y);
       }, 420) };
     },
     { passive: true }
   );
-  root.addEventListener(
-    'touchmove',
-    (e) => {
-      const t = e.touches[0];
-      if (drag) {
-        e.preventDefault(); // no scrolling while dragging
-        moveDrag(t.clientX, t.clientY);
-        return;
-      }
-      if (hold && Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 8) {
-        clearTimeout(hold.timer);
-        hold = null;
-      }
-    },
-    { passive: false }
-  );
-  const endTouch = (commit) => {
-    if (hold) clearTimeout(hold.timer);
-    hold = null;
-    if (drag) endDrag(commit);
-  };
-  root.addEventListener('touchend', (e) => {
-    if (drag) e.preventDefault();
-    endTouch(true);
-  });
-  root.addEventListener('touchcancel', () => endTouch(false));
   root.addEventListener('contextmenu', (e) => {
     if (e.target.closest('.row[data-id], .sec-head') && (hold || drag)) e.preventDefault();
   });

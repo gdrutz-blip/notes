@@ -200,7 +200,6 @@ function topBlock(page, t) {
   );
   if (open) {
     const body = el('div', { class: 'sec-body', dataset: { container: '', page } }, ...rows);
-    if (!rows.length) body.append(el('div', { class: 'top-empty' }, page === 'reference' ? 'Notes without a section land here.' : 'New items without a shortcut land here.'));
     block.append(body);
   }
   return block;
@@ -265,11 +264,14 @@ let lastTap = { id: null, t: 0 };
 // The same keys on every page, in every line you type in:
 // Enter saves and opens a new line below, Ctrl+Enter (Cmd+Enter) saves and opens a line
 // under it (a subtask, or a sub-note in Reference), Shift+Enter is a line break.
+// On a phone, Enter saves and closes the keyboard rather than opening another line (his ask, Dec 19).
+const onPhone = () => !!(globalThis.matchMedia?.('(pointer: coarse)').matches || globalThis.matchMedia?.('(max-width: 899px)').matches);
+
 function enterKind(e) {
   if (e.key !== 'Enter' || e.isComposing) return null;
   if (e.shiftKey && !(e.ctrlKey || e.metaKey)) return 'break';
   if (e.ctrlKey || e.metaKey) return 'sub';
-  return 'enter';
+  return onPhone() ? 'done' : 'enter';
 }
 
 export function insertBreak(ta) {
@@ -304,7 +306,7 @@ export function startInlineEdit(row, rec) {
   }
   const titleEl = row.querySelector('.row-title');
   if (!titleEl) return;
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', 'aria-label': 'Edit text' });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': 'Edit text' });
   ta.value = rec.title || '';
   titleEl.replaceWith(ta);
   row.classList.add('editing');
@@ -374,7 +376,7 @@ export function startInlineEdit(row, rec) {
 // moves in a level), or does nothing.
 function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = null }) {
   if (ui.inlineEdit) ui.inlineEdit.finish(true);
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', placeholder: label, 'aria-label': label });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', placeholder: label, 'aria-label': label });
   const box = el('div', { class: cls, style }, ta);
   place(box);
   let finished = false;
@@ -386,9 +388,10 @@ function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = n
     const v = cleanText(ta);
     const res = mode && v ? await save(v) : null;
     box.remove();
-    if ((mode === 'enter' || mode === 'sub') && v) {
+    if ((mode === 'enter' || mode === 'sub' || mode === 'done') && v) {
       renderSync();
       onNext(mode, res);
+      if (mode === 'done') render();
       return;
     }
     render();
@@ -445,6 +448,7 @@ export function openNewLine({ page, sectionId = null, afterId = null }) {
       const rec = res && (res.note || res.item);
       const stayed = rec && !res.step && (res.sectionId || null) === (sectionId || null);
       if (res && !stayed) done(res.step ? `Added a subtask to ${res.item.title}` : `Added to ${res.sectionId && store.get(res.sectionId) ? M.sectionLabel(store.get(res.sectionId)) : TOP_NAMES[page]}`);
+      if (mode === 'done') return;
       if (mode === 'sub' && stayed) return openNewStep(rec.id);
       openNewLine({ page, sectionId, afterId: stayed ? rec.id : afterId });
     },
@@ -499,7 +503,7 @@ export function openNewStep(itemId, { afterId = null, child = false } = {}) {
       b.style.setProperty('--lvl', lvl);
     },
     onNext: (mode, st) => {
-      if (!st) return render();
+      if (!st || mode === 'done') return render();
       openNewStep(itemId, { afterId: st.id, child: mode === 'sub' });
     },
   });
@@ -519,7 +523,7 @@ export function startStepEdit(stepEl, itemId, stepId) {
   }
   const textEl = stepEl.querySelector('.step-t');
   if (!textEl) return;
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'next', 'aria-label': 'Edit text' });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': 'Edit text' });
   ta.value = step.text || '';
   textEl.replaceWith(ta);
   stepEl.classList.add('editing');
@@ -530,7 +534,7 @@ export function startStepEdit(stepEl, itemId, stepId) {
     if (ui.inlineEdit?.id === key) ui.inlineEdit = null;
     const v = cleanText(ta);
     if (save && v && v !== step.text) await M.setStepText(itemId, stepId, v);
-    if (next && store.get(itemId)) {
+    if ((next === 'enter' || next === 'sub') && store.get(itemId)) {
       renderSync();
       return openNewStep(itemId, { afterId: stepId, child: next === 'sub' });
     }

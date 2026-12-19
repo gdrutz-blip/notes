@@ -11,7 +11,7 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 
-export const APP_VERSION = '1.1.3';
+export const APP_VERSION = '1.1.4';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -48,8 +48,8 @@ export function renderNow() {
 function captureBar(page) {
   const isRef = page === 'reference';
   const input = isRef
-    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', placeholder: 'New note: first line is the title', 'aria-label': 'Add a note to Reference' })
-    : el('input', { class: 'cap-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'enter', placeholder: `Add to ${PAGE_NAMES[page]}…  (p, w, ${page === 'personal' ? 'e, ' : ''}s, m, @Name)`, 'aria-label': `Add to ${PAGE_NAMES[page]}` });
+    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', placeholder: 'New note', 'aria-label': 'Add a note to Reference' })
+    : el('input', { class: 'cap-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'enter', placeholder: `Add to ${PAGE_NAMES[page]}`, 'aria-label': `Add to ${PAGE_NAMES[page]}` });
   const pill = el('span', { class: 'pill', 'aria-live': 'polite' });
   const add = el('button', { class: 'cap-add', 'aria-label': 'Add' }, '+');
   const update = () => {
@@ -83,6 +83,7 @@ function captureBar(page) {
       if (isRef && (e.shiftKey || isTouch())) return; // new line in a note
       e.preventDefault();
       submit();
+      if (isPhone() || isTouch()) input.blur(); // on a phone, close the keyboard so the list shows
     } else if (e.key === 'Tab' && ui.tabJump && !input.value.trim()) {
       // In an empty capture bar, Tab moves on to the next page's (Personal, Teaching, Reference),
       // Shift+Tab goes back. With text in the box, Tab works as usual.
@@ -99,7 +100,8 @@ function captureBar(page) {
   });
   add.addEventListener('click', () => {
     submit();
-    input.focus();
+    if (isPhone() || isTouch()) input.blur();
+    else input.focus();
   });
   update();
   return el('div', { class: 'capture' }, pill, el('div', { class: 'cap-row' }, input, add));
@@ -300,6 +302,10 @@ function buildLayout() {
   tabs.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-page]');
     if (b) setCurrent(b.dataset.page, true);
+  });
+  // A drag held at the screen's edge turns the page (drag.js).
+  document.addEventListener('notes:page', (e) => {
+    if (PAGES.includes(e.detail)) setCurrent(e.detail, true);
   });
   pages.addEventListener(
     'scroll',
