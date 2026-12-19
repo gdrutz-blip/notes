@@ -184,6 +184,12 @@ function topBlock(page, t) {
   const rows = page === 'reference' ? M.notesIn(null).flatMap((n) => noteRow(n)) : M.activeItems(page, null, t).flatMap((i) => itemRow(i));
   const count = page === 'reference' ? M.notesIn(null).length : M.activeItems(page, null, t).length;
   const block = el('div', { class: 'sec top-group' + (ui.flash.has(`top-${page}`) ? ' flash' : ''), dataset: { page } });
+  // Reference has no "To file" group: loose notes sit at the top as headings of their own.
+  if (page === 'reference') {
+    block.classList.add('bare');
+    block.append(el('div', { class: 'sec-body', dataset: { container: '', page } }, ...rows));
+    return block;
+  }
   block.append(
     el(
       'div',
