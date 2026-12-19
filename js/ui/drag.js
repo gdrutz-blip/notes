@@ -20,6 +20,11 @@ const ZONE = 56; // px from the list's top or bottom that scrolls it
 const TURN_MS = 550;
 let hoverTimer = null;
 let hoverKey = null;
+// Nesting waits for the pointer to rest on the middle of another row (his ask, Dec 19:
+// rows were swallowing the dragged one instead of making room). Passing over just shows
+// where it would go.
+const NEST_MS = 650;
+let nest = null; // { id, at }
 
 // What a press can grab: a row, or a section's heading (not its ⋯ button).
 function grabbable(target) {
@@ -111,6 +116,7 @@ function listFor(page) {
 function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
+  if (nest && drag.kind !== 'section' && !drag.target?.into && Date.now() - nest.at >= NEST_MS) moveDrag(x, y);
   // Scroll up or down.
   let pageEl = null;
   if (drag.phone) pageEl = listFor(drag.view);
@@ -180,18 +186,34 @@ function moveDrag(x, y) {
     // the top and bottom edges place it before or after, as before.
     const f = r.height ? (y - r.top) / r.height : (y < r.top ? 0 : 1);
     if (f > 0.25 && f < 0.75 && M.canNest(drag.id, row.dataset.id)) {
-      row.classList.add('drop-into');
-      drag.target = { into: row.dataset.id };
-      return;
-    }
+      const now = Date.now();
+      if (!nest || nest.id !== row.dataset.id) nest = { id: row.dataset.id, at: now };
+      if (now - nest.at >= NEST_MS) {
+        row.classList.add('drop-into');
+        drag.target = { into: row.dataset.id };
+        return;
+      }
+    } else nest = null;
     const before = f < 0.5;
     row.classList.add(before ? 'drop-before' : 'drop-after');
     const container = row.closest('[data-container]');
     drag.target = { page, sectionId: container ? container.dataset.container || null : null, beforeId: before ? row.dataset.id : null, afterId: before ? null : row.dataset.id };
     return;
   }
+  nest = null;
   const head = under.closest('.sec-head[data-drop="section"]');
   if (head) {
+    // The top part of a heading places the row at the end of the list just above it,
+    // so the next section doesn't swallow it; lower down drops it into the section.
+    const hr = head.getBoundingClientRect();
+    const above = hr.height && y < hr.top + hr.height * 0.4 ? listAbove(head.closest('.sec[data-section-id]')) : undefined;
+    if (above !== undefined) {
+      const list = (page === 'reference' ? M.notesIn(above) : M.activeItems(page, above)).filter((r) => r.id !== drag.id);
+      const last = list[list.length - 1];
+      head.classList.add('drop-before');
+      drag.target = { page, sectionId: above, beforeId: null, afterId: last ? last.id : null, keep: true };
+      return;
+    }
     head.classList.add('drop-into');
     drag.target = { page, sectionId: head.dataset.sectionId, beforeId: null, afterId: null };
     // Hovering over a closed section for a moment opens it.
@@ -215,10 +237,23 @@ function moveDrag(x, y) {
   }
 }
 
+// The list that ends just above a section's heading: the section before it, or the rows of
+// the section (or page group) it sits in. Undefined when there is none.
+function listAbove(block) {
+  if (!block) return undefined;
+  const prev = block.previousElementSibling;
+  if (prev?.matches('.sec[data-section-id]')) return prev.dataset.sectionId;
+  if (prev?.matches('.top-group')) return null;
+  const box = block.parentElement?.closest('[data-container]');
+  if (box) return box.dataset.container || null;
+  return undefined;
+}
+
 async function endDrag(commit = true) {
   if (!drag) return;
   const d = drag;
   drag = null;
+  nest = null;
   stopTicks();
   clearTimeout(hoverTimer);
   hoverKey = null;
@@ -245,7 +280,7 @@ async function endDrag(commit = true) {
     await M.placeAt(d.id, t.page, t.sectionId, t.beforeId, t.afterId);
     if (t.page !== d.page) done(t.page === 'reference' ? 'Moved to Reference as a note' : 'Moved');
     else done('Moved');
-    if (!t.beforeId && !t.afterId) landed(t.sectionId, d.id);
+    if (!t.beforeId && !t.afterId && !t.keep) landed(t.sectionId, d.id);
   }
   render();
 }

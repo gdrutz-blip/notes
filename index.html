@@ -11,13 +11,13 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="css/app.css?v=20">
+  <link rel="stylesheet" href="css/app.css?v=21">
 </head>
 <body>
   <div id="app"><p class="loading">Loading…</p></div>
   <noscript>This app needs JavaScript.</noscript>
   <script type="module">
-    import { boot } from './js/app.js?v=20';
+    import { boot } from './js/app.js?v=21';
     boot().catch((e) => {
       console.error(e);
       document.getElementById('app').innerHTML = '<p class="loading">Something went wrong while starting. Try reloading. (' + (e && e.message ? e.message.replace(/</g, '&lt;') : e) + ')</p>';

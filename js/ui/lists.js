@@ -46,7 +46,6 @@ export function itemRow(it, opts = {}) {
     const open = !ui.collapsed.has(it.id);
     meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide subtasks' : 'Show subtasks' }, open ? '▾' : '▸'));
   }
-  if ((it.followUps || []).length && !it.done) meta.append(el('span', { class: 'muted', title: 'Follow-ups appear when this is done' }, `» ${it.followUps.length}`));
   const waiting = (it.steps || []).filter((s) => s.waitingOn && !s.done);
   if (waiting.length) meta.append(el('span', { class: 'muted' }, `⏳ ${waiting.map((s) => s.waitingOn).join(', ')}`));
   if ((it.images || []).length) meta.append(el('span', { class: 'muted' }, `🖼 ${it.images.length}`));
@@ -60,7 +59,21 @@ export function itemRow(it, opts = {}) {
   row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, '⋯'));
   const frag = [row];
   if (hasOpenSteps && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
+  // Follow-ups show under the task, so he can see what comes next (his ask, Dec 19).
+  // They become tasks of their own when this one is ticked off.
+  if ((it.followUps || []).length && !it.done) frag.push(followUpsInline(it));
   return frag;
+}
+
+function followUpsInline(it) {
+  const box = el('div', { class: 'fu-inline', dataset: { item: it.id }, title: 'Becomes a task when this one is done. Tap to change.' });
+  for (const line of it.followUps) {
+    const p = M.parseLine(it.page, line);
+    const r = el('div', { class: 'fu-li' }, el('span', { class: 'fu-arrow', 'aria-hidden': 'true' }, '↳'), el('span', { class: 'fu-t', html: richText('Then: ' + (p.title || line)) }));
+    if (p.prefixed && p.label) r.append(el('span', { class: 'muted fu-dest' }, p.label.replace(/^New section: /, '→ ')));
+    box.append(r);
+  }
+  return box;
 }
 
 function localDate(ms) {
@@ -267,16 +280,16 @@ const DOUBLE_MS = 400;
 let lastTap = { id: null, t: 0 };
 
 // The same keys on every page, in every line you type in:
-// Enter saves and opens a new line below, Ctrl+Enter (Cmd+Enter) saves and opens a line
+// Enter saves and closes the line (his ask, Dec 19: no new line opening by itself),
+// Alt+Enter saves and opens a new line below, Ctrl+Enter (Cmd+Enter) saves and opens a line
 // under it (a subtask, or a sub-note in Reference), Shift+Enter is a line break.
-// On a phone, Enter saves and closes the keyboard rather than opening another line (his ask, Dec 19).
-const onPhone = () => !!(globalThis.matchMedia?.('(pointer: coarse)').matches || globalThis.matchMedia?.('(max-width: 899px)').matches);
 
 function enterKind(e) {
   if (e.key !== 'Enter' || e.isComposing) return null;
   if (e.shiftKey && !(e.ctrlKey || e.metaKey)) return 'break';
   if (e.ctrlKey || e.metaKey) return 'sub';
-  return onPhone() ? 'done' : 'enter';
+  if (e.altKey) return 'enter';
+  return 'done';
 }
 
 export function insertBreak(ta) {
@@ -297,7 +310,9 @@ function rowParts(page, id) {
   if (!row) return {};
   const nx = row.nextElementSibling;
   const steps = nx?.classList.contains('steps-inline') && nx.dataset.item === id ? nx : null;
-  return { row, steps };
+  const nf = (steps || row).nextElementSibling;
+  const fu = nf?.classList.contains('fu-inline') && nf.dataset.item === id ? nf : null;
+  return { row, steps, fu };
 }
 
 // Where in the text a click landed, as a character offset, so the edit box can put the
@@ -345,7 +360,7 @@ export function startInlineEdit(row, rec, clickEv = null) {
   }
   const titleEl = row.querySelector('.row-title');
   if (!titleEl) return;
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': 'Edit text' });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': 'Edit text' });
   ta.value = rec.title || '';
   const pos = cursorAt(titleEl, ta.value, clickEv);
   titleEl.replaceWith(ta);
@@ -421,7 +436,7 @@ export function startInlineEdit(row, rec, clickEv = null) {
 // moves in a level), or does nothing.
 function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = null }) {
   if (ui.inlineEdit) ui.inlineEdit.finish(true);
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': label });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': label });
   const box = el('div', { class: cls, style }, ta);
   place(box);
   let finished = false;
@@ -474,8 +489,8 @@ function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = n
 export function openNewLine({ page, sectionId = null, afterId = null }) {
   let place = null;
   if (afterId) {
-    const { row, steps } = rowParts(page, afterId);
-    const anchor = steps || row;
+    const { row, steps, fu } = rowParts(page, afterId);
+    const anchor = fu || steps || row;
     if (anchor) place = (box) => anchor.after(box);
   } else {
     const list = pageList(page);
@@ -571,7 +586,7 @@ export function startStepEdit(stepEl, itemId, stepId, clickEv = null) {
   }
   const textEl = stepEl.querySelector('.step-t');
   if (!textEl) return;
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': 'Edit text' });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': 'Edit text' });
   ta.value = step.text || '';
   const pos = cursorAt(textEl, ta.value, clickEv);
   textEl.replaceWith(ta);
@@ -648,6 +663,11 @@ export function bindListEvents(root) {
       if (target.closest('.inline-edit') || ui.dragging) return;
       const itemId = stepEl.closest('.steps-inline')?.dataset.item;
       if (itemId) startStepEdit(stepEl, itemId, stepEl.dataset.step, e);
+      return;
+    }
+    const fu = target.closest('.fu-inline');
+    if (fu && !ui.dragging) {
+      openDetail(fu.dataset.item);
       return;
     }
     if (target.classList.contains('step-cb')) {
