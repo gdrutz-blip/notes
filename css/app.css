@@ -180,9 +180,11 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 .row.is-done .row-title { text-decoration: line-through; color: var(--muted); }
 .cb { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
 .cb.big { width: 24px; height: 24px; }
-.row-main { flex: 1; min-width: 0; cursor: pointer; }
+.row-main { flex: 1; min-width: 0; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.row-main > .inline-edit { flex: 1 1 100%; }
 .row-title { overflow-wrap: anywhere; }
-.row-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.8em; color: var(--text-2); margin-top: 1px; }
+/* Beside the text, not under it (his ask, Dec 19); it wraps below only when the text is long. */
+.row-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.8em; color: var(--text-2); }
 .row-meta:empty { display: none; }
 .date-label { color: var(--text-2); }
 .date-label.due, .chip.due { color: var(--danger); font-weight: 700; }
