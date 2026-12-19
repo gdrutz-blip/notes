@@ -210,7 +210,7 @@ export function pickDate(title, { current = '', quick = true, clearLabel = 'Clea
 
 // ---------- toast ----------
 let toastTimer = null;
-export function toast(text, { undo = null, ms = 5000 } = {}) {
+export function toast(text, { undo = null, action = null, ms = 5000 } = {}) {
   let t = document.getElementById('toast');
   if (!t) {
     t = el('div', { id: 'toast', class: 'toast', role: 'status' });
@@ -222,6 +222,9 @@ export function toast(text, { undo = null, ms = 5000 } = {}) {
     t.append(
       el('button', { class: 'toast-undo', onclick: () => { hideToast(); undo(); } }, 'Undo')
     );
+  }
+  if (action) {
+    t.append(el('button', { class: 'toast-undo', onclick: () => { hideToast(); action.run(); } }, action.label));
   }
   t.classList.add('show');
   clearTimeout(toastTimer);

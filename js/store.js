@@ -8,6 +8,7 @@ import { uid } from './util.js';
 const recs = new Map();
 const listeners = new Set();
 const undoStack = [];
+const redoStack = []; // undone steps, for Redo (Ctrl+Y); cleared by any new change
 let deviceId = null;
 let clock = { l: 0, c: 0 };
 const MAX_C = 36 ** 4 - 1;
@@ -128,6 +129,7 @@ export async function save(list, label = null, opts = {}) {
   if (label) {
     undoStack.push({ label, before, ids: out.map((r) => r.id) });
     if (undoStack.length > 60) undoStack.shift();
+    if (!opts.keepRedo) redoStack.length = 0;
   }
   await db.putRecords(out);
   await db.setMeta('clock', clock);
@@ -156,18 +158,47 @@ export function lastUndoLabel() {
   return undoStack.length ? undoStack[undoStack.length - 1].label : null;
 }
 
+// Puts records back to saved copies (null = didn't exist, so it becomes a tombstone).
+function restoreList(copies, ids) {
+  return copies
+    .map((prev, i) => {
+      if (prev) {
+        const { rev, updatedAt, ...rest } = prev;
+        return rest;
+      }
+      const cur = recs.get(ids[i]);
+      return cur ? tombstone(cur) : null;
+    })
+    .filter(Boolean);
+}
+
+const snapshot = (ids) => ids.map((id) => (recs.get(id) ? structuredClone(recs.get(id)) : null));
+
 export async function undo() {
   const entry = undoStack.pop();
   if (!entry) return null;
-  const restore = entry.before.map((prev, i) => {
-    if (prev) {
-      const { rev, updatedAt, ...rest } = prev;
-      return rest;
-    }
-    const cur = recs.get(entry.ids[i]);
-    return cur ? tombstone(cur) : null;
-  }).filter(Boolean);
-  await save(restore, null);
+  const after = snapshot(entry.ids);
+  await save(restoreList(entry.before, entry.ids), null);
+  redoStack.push({ label: entry.label, after, ids: entry.ids });
+  if (redoStack.length > 60) redoStack.shift();
+  return entry.label;
+}
+
+export function canRedo() {
+  return redoStack.length > 0;
+}
+
+export function lastRedoLabel() {
+  return redoStack.length ? redoStack[redoStack.length - 1].label : null;
+}
+
+// Redo the last undone step (his ask, Dec 19). It can be undone again.
+export async function redo() {
+  const entry = redoStack.pop();
+  if (!entry) return null;
+  const before = snapshot(entry.ids);
+  await save(restoreList(entry.after, entry.ids), null);
+  undoStack.push({ label: entry.label, before, ids: entry.ids });
   return entry.label;
 }
 
@@ -195,4 +226,5 @@ export async function applyRemote(list) {
 export function clearMemory() {
   recs.clear();
   undoStack.length = 0;
+  redoStack.length = 0;
 }
