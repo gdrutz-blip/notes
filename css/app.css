@@ -149,8 +149,6 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
   border: 1px solid var(--border); background: var(--surface); outline: none; resize: none; line-height: 1.35;
 }
 .cap-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.cap-add { width: 42px; height: 42px; border-radius: var(--radius); background: var(--accent); color: #fff; font-size: 22px; flex: none; }
-@media (prefers-color-scheme: dark) { .cap-add { color: #10201b; } }
 .pill {
   display: inline-block; margin: 0 0 6px 4px; padding: 2px 10px; font-size: 0.82em;
   border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 500;
@@ -460,10 +458,15 @@ textarea.field { resize: vertical; }
 .contact-main { flex: 1; display: flex; flex-direction: column; text-align: left; min-width: 0; }
 .contact-main .muted { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---------- swipe left to delete (phones) ---------- */
+.swiping { position: relative; background: var(--surface-2); border-radius: 8px; }
+.swipe-armed { background: rgba(214, 69, 65, 0.22); }
+.swipe-armed::after { content: 'Delete'; position: absolute; left: 100%; top: 50%; transform: translateY(-50%); padding-left: 14px; color: #d64541; font-weight: 600; white-space: nowrap; }
+
 /* ---------- toast ---------- */
 .toast {
-  position: fixed; z-index: 80; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 76px);
-  transform: translate(-50%, 140%); display: flex; align-items: center; gap: 14px; max-width: calc(100% - 24px);
+  position: fixed; z-index: 80; left: 50%; top: calc(env(safe-area-inset-top) + 8px);
+  transform: translate(-50%, -160%); display: flex; align-items: center; gap: 14px; max-width: calc(100% - 24px);
   background: #2a2f2c; color: #f1f3f2; padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow);
   transition: transform 0.18s ease; font-size: 0.92em;
 }

@@ -10,8 +10,9 @@ import { setOpenDetail, landed, done, doUndo } from './ui/actions.js';
 import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
+import { bindSwipe } from './ui/swipe.js';
 
-export const APP_VERSION = '1.1.6';
+export const APP_VERSION = '1.1.7';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -48,10 +49,9 @@ export function renderNow() {
 function captureBar(page) {
   const isRef = page === 'reference';
   const input = isRef
-    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', placeholder: 'New note', 'aria-label': 'Add a note to Reference' })
+    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: isPhone() || isTouch() ? 'done' : 'enter', placeholder: 'New note', 'aria-label': 'Add a note to Reference' })
     : el('input', { class: 'cap-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'enter', placeholder: `Add to ${PAGE_NAMES[page]}`, 'aria-label': `Add to ${PAGE_NAMES[page]}` });
   const pill = el('span', { class: 'pill', 'aria-live': 'polite' });
-  const add = el('button', { class: 'cap-add', 'aria-label': 'Add' }, '+');
   const update = () => {
     const label = M.previewLabel(page, input.value);
     pill.textContent = label;
@@ -80,7 +80,8 @@ function captureBar(page) {
   input.addEventListener('input', update);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
-      if (isRef && (e.shiftKey || isTouch())) return; // new line in a note
+      // In Reference, Shift+Enter is a new line in the note; Enter saves (on a phone too).
+      if (isRef && e.shiftKey) return;
       e.preventDefault();
       submit();
       if (isPhone() || isTouch()) input.blur(); // on a phone, close the keyboard so the list shows
@@ -98,13 +99,8 @@ function captureBar(page) {
       input.blur();
     }
   });
-  add.addEventListener('click', () => {
-    submit();
-    if (isPhone() || isTouch()) input.blur();
-    else input.focus();
-  });
   update();
-  return el('div', { class: 'capture' }, pill, el('div', { class: 'cap-row' }, input, add));
+  return el('div', { class: 'capture' }, pill, el('div', { class: 'cap-row' }, input));
 }
 
 // The first time a call goes to someone who isn't in Contacts, offer to add a number.
@@ -329,6 +325,7 @@ function buildLayout() {
   bindListEvents(pages);
   bindListEvents(focus);
   bindDrag(pages);
+  bindSwipe(pages);
   document.addEventListener('keydown', onKey);
 }
 
