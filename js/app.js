@@ -12,7 +12,7 @@ import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } 
 import { bindDrag, cancelDrag } from './ui/drag.js';
 import { bindSwipe } from './ui/swipe.js';
 
-export const APP_VERSION = '1.1.9';
+export const APP_VERSION = '1.2.0';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);

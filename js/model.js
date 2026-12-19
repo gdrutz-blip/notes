@@ -562,12 +562,11 @@ export async function setTitle(id, text) {
   return { moved: false };
 }
 
-export async function completeItem(id) {
-  const cur = store.get(id);
-  if (!cur || cur.done) return null;
-  const recs = [{ ...cur, done: true, doneAt: Date.now(), resurfaced: false }];
-  const landed = [];
+// Adds the records for ticking one item off (and its follow-ups) to recs and landed.
+function completeRecs(cur, recs, landed) {
+  recs.push({ ...cur, done: true, doneAt: Date.now(), resurfaced: false });
   const n = (cur.followUps || []).length;
+  let k = 0;
   // Follow-ups are created after the item is marked done, each filed by its own shortcut.
   for (const line of cur.followUps || []) {
     const b = buildItem(cur.page, line);
@@ -579,12 +578,59 @@ export async function completeItem(id) {
         b.item.sectionId = dup.id;
       } else recs.push(c);
     }
-    b.item.order = topOrder(cur.page, b.item.sectionId) - (n - landed.length);
+    b.item.order = topOrder(cur.page, b.item.sectionId) - (n - k) - landed.length;
+    k++;
     recs.push(b.item);
     landed.push(b.item);
   }
+}
+
+export async function completeItem(id) {
+  const cur = store.get(id);
+  if (!cur || cur.done) return null;
+  const recs = [];
+  const landed = [];
+  completeRecs(cur, recs, landed);
   await store.save(recs, landed.length ? `Done, ${landed.length} follow-up${landed.length > 1 ? 's' : ''} added` : 'Done');
   return { followUps: landed };
+}
+
+// The open items in a section and its subsections (a list he can tick off or clear in one go).
+export function listItems(sectionId) {
+  const s = store.get(sectionId);
+  if (!s) return [];
+  const ids = new Set([sectionId, ...subsections(sectionId).map((x) => x.id)]);
+  if (s.page === 'reference') return store.all('note').filter((n) => ids.has(effectiveNoteSection(n)));
+  return store.all('item').filter((i) => i.page === s.page && !i.done && ids.has(effectiveSection(i)));
+}
+
+// Ticks off everything on a list, after a shopping trip or a batch of calls (his ask, Dec 19).
+// Follow-ups still turn into tasks. One Undo brings it all back.
+export async function completeAll(sectionId) {
+  const list = listItems(sectionId).filter((r) => r.type === 'item');
+  if (!list.length) return null;
+  const recs = [];
+  const landed = [];
+  for (const it of list) completeRecs(it, recs, landed);
+  await store.save(recs, `Ticked off ${list.length}`);
+  return { count: list.length, followUps: landed };
+}
+
+// Empties a list but keeps the section (deletes its items or notes; Undo brings them back).
+export async function clearList(sectionId) {
+  const list = listItems(sectionId);
+  if (!list.length) return null;
+  await deleteRecords(list.map((r) => r.id), `Cleared ${list.length}`);
+  return { count: list.length };
+}
+
+// Moves a task or note to the top of its own list (his ask, Dec 19).
+export async function moveToTop(id) {
+  const cur = store.get(id);
+  if (!cur) return null;
+  const sid = cur.type === 'note' ? effectiveNoteSection(cur) : effectiveSection(cur);
+  const order = topOrder(cur.page, sid, cur.type === 'note' ? 'note' : 'item');
+  return store.save({ ...cur, order }, 'Move to top');
 }
 
 export async function restoreItem(id) {

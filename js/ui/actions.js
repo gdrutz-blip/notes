@@ -137,6 +137,7 @@ export function itemMenu(anchor, rec) {
     ]);
   }
   openMenu(anchor, [
+    { label: 'Move to top', onClick: () => toTop(rec) },
     { label: 'Move to', sub: () => destinations(rec) },
     { label: rec.due ? `Due date (${fmtDate(rec.due)})` : 'Due date…', onClick: () => dueMenu(rec.id) },
     { label: rec.showOn && rec.showOn > todayStr() ? `Show on (${fmtDate(rec.showOn)})` : 'Show on… (Tickler)', onClick: () => showOnMenu(rec.id, rec.page) },
@@ -147,8 +148,15 @@ export function itemMenu(anchor, rec) {
   ]);
 }
 
+async function toTop(rec) {
+  await M.moveToTop(rec.id);
+  done('Moved to the top');
+  landed(null, rec.id);
+}
+
 function noteMenu(anchor, rec) {
   openMenu(anchor, [
+    { label: 'Move to top', onClick: () => toTop(rec) },
     { label: 'Move to', sub: () => destinations(rec) },
     { label: rec.starred ? 'Unstar (remove from Focus)' : 'Star (add to Focus)', onClick: () => star(rec.id) },
     { label: 'Add to Google Calendar', onClick: () => addToCalendar(rec) },
@@ -198,16 +206,36 @@ function addToCalendar(rec) {
 export function sectionMenu(anchor, s) {
   const sibs = s.parentId ? M.subsections(s.parentId) : M.topSections(s.page);
   const i = sibs.findIndex((x) => x.id === s.id);
+  const n = M.listItems(s.id).length;
+  const what = s.page === 'reference' ? 'note' : 'item';
+  const plural = (k) => `${k} ${what}${k > 1 ? 's' : ''}`;
   openMenu(
     anchor,
     [
+      // Empty a list in one go, after a shopping trip or a batch of calls (his ask, Dec 19).
+      // Ticking off keeps follow-ups going; clearing just deletes. The section stays either way.
+      n && s.page !== 'reference' ? { label: `Tick off all ${n}`, onClick: () => tickAll(s) } : null,
+      n ? { label: `Clear list (delete ${plural(n)})`, danger: true, onClick: () => clearList(s) } : null,
       { label: 'Rename', onClick: () => renameSec(s) },
       { label: 'Move up', disabled: i <= 0, onClick: async () => { await M.moveSection(s.id, -1); done('Section moved'); } },
       { label: 'Move down', disabled: i >= sibs.length - 1, onClick: async () => { await M.moveSection(s.id, 1); done('Section moved'); } },
       { label: 'Delete…', danger: true, onClick: () => deleteSec(s) },
-    ],
+    ].filter(Boolean),
     s.name
   );
+}
+
+async function tickAll(s) {
+  const res = await M.completeAll(s.id);
+  if (!res) return;
+  const f = res.followUps.length;
+  done(`Ticked off ${res.count} in ${s.name}${f ? `, ${f} follow-up${f > 1 ? 's' : ''} added` : ''}`);
+  for (const x of res.followUps) landed(x.sectionId, x.id);
+}
+
+async function clearList(s) {
+  const res = await M.clearList(s.id);
+  if (res) done(`Cleared ${s.name} (${res.count})`);
 }
 
 async function renameSec(s) {
