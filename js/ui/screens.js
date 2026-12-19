@@ -258,7 +258,7 @@ export function openSettings() {
 
     // Colours (his ask, Dec 19)
     const cols = M.pageColours();
-    const colourBlock = el('section', { class: 'set-block' }, el('h3', {}, 'Colours'), el('p', { class: 'muted' }, 'A background colour for each page. It follows you to your other devices.'));
+    const colourBlock = el('section', { class: 'set-block' }, el('h3', {}, 'Colours'), el('p', { class: 'muted' }, 'A background colour for each page. It follows you to your other devices. For a section heading, use Heading colour in that heading\'s ⋯ menu.'));
     for (const page of PAGES) {
       const row = el('div', { class: 'swatches', role: 'group', 'aria-label': `${PAGE_NAMES[page]} colour` });
       for (const c of M.COLOURS) {
@@ -302,7 +302,7 @@ export function openSettings() {
         el('p', { class: 'muted' }, 'When you are not typing in a box, these jump to the capture bar of the page you are on. Try both, then keep the one you like.'),
         cbx('Space jumps to the capture bar', 'spaceJump'),
         cbx('Tab jumps to the capture bar (Tab again moves to the next page)', 'tabJump'),
-        el('p', { class: 'muted small' }, '/ search · Esc close or clear · Ctrl+Z undo · Ctrl+Y redo · Enter saves · Alt+Enter saves and opens a new line below · Ctrl+Enter saves and opens a subtask (sub-note) line · Shift+Enter line break · + on a section heading adds to it · Section ⋯ menu: Tick off all or Clear list')
+        el('p', { class: 'muted small' }, '/ search · Esc close or clear · Ctrl+Z undo · Ctrl+Y redo · Enter saves · Alt+Enter saves and opens a new line below · Ctrl+Enter saves and opens a subtask (sub-note) line · Shift+Enter line break · + on a section heading adds to it · Section ⋯ menu: Tick off all, Clear list or Heading colour · ↑ ↓ pick an item · ← → next page · Space ticks it off · E edits it · Enter opens its details · Esc lets go')
       )
     );
 

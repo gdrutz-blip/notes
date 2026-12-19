@@ -11,8 +11,9 @@ import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 import { bindSwipe } from './ui/swipe.js';
+import { navKey, reapplySel, letGo, bindKeys } from './ui/keys.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -52,6 +53,7 @@ export function renderNow() {
   const q = $('#search').value;
   if (q.trim()) renderSearch($('#results'), q);
   refreshPanel();
+  reapplySel();
   drawSync();
 }
 
@@ -222,6 +224,7 @@ function onKey(e) {
       return;
     }
     if (typing) return;
+    if (letGo()) return;
     cancelDrag();
     closePanel();
     return;
@@ -245,6 +248,8 @@ function onKey(e) {
     openSearch();
     return;
   }
+  // Arrow keys, Space, E and Enter on a picked row (keys.js).
+  if (!isPanelOpen() && navKey(e)) return;
   const onControl = e.target && e.target.closest?.('button, a, input, select, label, [role="button"], [tabindex="0"], .step-text, .title-display, .body-display');
   if (e.key === 'Tab' && !e.shiftKey && ui.tabJump && !onControl && !isPanelOpen()) {
     e.preventDefault();
@@ -355,6 +360,7 @@ function buildLayout() {
   bindListEvents(focus);
   bindDrag(pages);
   bindSwipe(pages);
+  bindKeys();
   document.addEventListener('keydown', onKey);
 }
 

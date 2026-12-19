@@ -136,6 +136,7 @@ function sectionBlock(s, t) {
   if (!count && !ui.shownEmpty.has(s.id) && s.page !== 'reference') classes.push('empty');
   if (ui.flash.has(s.id)) classes.push('flash');
   if (s.parentId) classes.push('sub');
+  if (s.colour && s.colour !== 'none' && M.COLOURS.includes(s.colour)) classes.push('hc', 'hc-' + s.colour);
   const block = el('div', { class: classes.join(' '), dataset: { sectionId: s.id, page: s.page, parentId: s.parentId || '' } });
   const head = el(
     'div',

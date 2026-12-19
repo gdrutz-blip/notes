@@ -567,6 +567,7 @@ function completeRecs(cur, recs, landed) {
   recs.push({ ...cur, done: true, doneAt: Date.now(), resurfaced: false });
   const n = (cur.followUps || []).length;
   let k = 0;
+  const base = landed.length; // follow-ups already placed by earlier items in this batch
   // Follow-ups are created after the item is marked done, each filed by its own shortcut.
   for (const line of cur.followUps || []) {
     const b = buildItem(cur.page, line);
@@ -578,7 +579,7 @@ function completeRecs(cur, recs, landed) {
         b.item.sectionId = dup.id;
       } else recs.push(c);
     }
-    b.item.order = topOrder(cur.page, b.item.sectionId) - (n - k) - landed.length;
+    b.item.order = topOrder(cur.page, b.item.sectionId) - (n - k) - base;
     k++;
     recs.push(b.item);
     landed.push(b.item);
@@ -1058,6 +1059,16 @@ export async function setPageColour(page, colour) {
   if (!colour || colour === 'none') delete value[page];
   else value[page] = colour;
   return store.save({ ...cur, value }, 'Colour');
+}
+
+// A colour for one section heading (his pick, Dec 19). Synced with the section.
+export async function setSectionColour(id, colour) {
+  const s = store.get(id);
+  if (!s || s.type !== 'section') return null;
+  const next = { ...s };
+  if (!colour || colour === 'none' || !COLOURS.includes(colour)) delete next.colour;
+  else next.colour = colour;
+  return store.save(next, 'Heading colour');
 }
 
 // ---------- shortcuts ----------
