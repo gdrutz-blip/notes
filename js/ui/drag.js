@@ -5,11 +5,14 @@
 // it at the left or right edge of the screen moves to the next page, where it can be dropped.
 // On a computer, items can go between columns and into empty sections, which show up as
 // drop zones while dragging.
+// Deleting is done by dropping on the trash spot that shows while dragging (his ask, Dec 19:
+// swiping between pages was deleting things by accident, so swipe to delete is gone).
+// Subtasks and sub-notes can be held and dragged too, onto the trash.
 import * as store from '../store.js';
 import * as M from '../model.js';
 import { ui, render, persist } from './state.js';
-import { done, landed } from './actions.js';
-import { PAGES } from '../util.js';
+import { done, landed, deleteSec } from './actions.js';
+import { PAGES, el } from '../util.js';
 
 const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
 
@@ -31,6 +34,8 @@ function grabbable(target) {
   if (target.closest('.sec-more, .inline-edit')) return null;
   const head = target.closest('.sec-head.sec-drag');
   if (head) return head;
+  const step = target.closest('.steps-inline .step-li[data-step]');
+  if (step) return target.closest('input, button, a, textarea') || step.closest('.focus-strip') ? null : step;
   const row = target.closest('.row[data-id]');
   if (!row || target.closest('input, button, a, textarea, .proj-toggle') || row.closest('.focus-strip')) return null;
   return row;
@@ -38,6 +43,7 @@ function grabbable(target) {
 
 function startDrag(node, x, y) {
   if (node.classList.contains('sec-head')) return startSectionDrag(node, x, y);
+  if (node.classList.contains('step-li')) return startStepDrag(node, x, y);
   const row = node;
   const rec = store.get(row.dataset.id);
   if (!rec || rec.done) return false;
@@ -54,6 +60,27 @@ function startDrag(node, x, y) {
   row.classList.add('drag-src');
   ui.dragging = true;
   document.body.classList.add('dragging');
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* ignore */ }
+  return true;
+}
+
+// A subtask or sub-note: it can only go to the trash.
+function startStepDrag(li, x, y) {
+  const itemId = li.closest('.steps-inline')?.dataset.item;
+  const rec = itemId && store.get(itemId);
+  if (!rec || !(rec.steps || []).some((s) => s.id === li.dataset.step)) return false;
+  const rect = li.getBoundingClientRect();
+  const ghost = li.cloneNode(true);
+  ghost.classList.add('drag-ghost', 'step-ghost');
+  ghost.style.width = rect.width + 'px';
+  ghost.style.left = rect.left + 'px';
+  ghost.style.top = rect.top + 'px';
+  document.body.append(ghost);
+  drag = { id: rec.id, stepId: li.dataset.step, kind: 'step', recType: rec.type, page: rec.page, view: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
+  startTicks();
+  li.classList.add('drag-src');
+  ui.dragging = true;
+  document.body.classList.add('dragging', 'dragging-step');
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* ignore */ }
   return true;
 }
@@ -94,6 +121,7 @@ function moveSectionDrag(under, y) {
 }
 
 function clearIndicator() {
+  document.querySelector('.trash')?.classList.remove('trash-on');
   document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
 }
 
@@ -116,7 +144,8 @@ function listFor(page) {
 function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
-  if (nest && drag.kind !== 'section' && !drag.target?.into && Date.now() - nest.at >= NEST_MS) moveDrag(x, y);
+  if (drag.target?.trash) return; // resting on the trash: no scrolling or page turns
+  if (nest && (drag.kind === 'item' || drag.kind === 'note') && !drag.target?.into && Date.now() - nest.at >= NEST_MS) moveDrag(x, y);
   // Scroll up or down.
   let pageEl = null;
   if (drag.phone) pageEl = listFor(drag.view);
@@ -139,7 +168,7 @@ function tick() {
     }
   }
   // Turn the page (phone, items only).
-  if (!drag.phone || drag.kind === 'section') return;
+  if (!drag.phone || drag.kind === 'section' || drag.kind === 'step') return;
   const w = window.innerWidth || document.documentElement.clientWidth;
   const side = x < EDGE ? -1 : x > w - EDGE ? 1 : 0;
   if (!side) {
@@ -174,6 +203,14 @@ function moveDrag(x, y) {
   clearIndicator();
   drag.target = null;
   if (!under) return;
+  const bin = under.closest('.trash');
+  if (bin) {
+    bin.classList.add('trash-on');
+    drag.target = { trash: true };
+    nest = null;
+    return;
+  }
+  if (drag.kind === 'step') return; // subtasks only go to the trash
   if (drag.kind === 'section') return moveSectionDrag(under, y);
   const pageEl = under.closest('.page');
   const page = pageEl?.dataset.page;
@@ -260,13 +297,15 @@ async function endDrag(commit = true) {
   d.ghost.remove();
   clearIndicator();
   document.querySelectorAll('.drag-src').forEach((n) => n.classList.remove('drag-src'));
-  document.body.classList.remove('dragging', 'dragging-section');
+  document.body.classList.remove('dragging', 'dragging-section', 'dragging-step');
   ui.tempOpen.clear();
   // Keep ui.dragging true for a moment so the drop doesn't count as a tap.
   setTimeout(() => {
     ui.dragging = false;
   }, 50);
-  if (commit && d.target && d.kind === 'section') {
+  if (commit && d.target?.trash) {
+    await dropInTrash(d);
+  } else if (commit && d.target && d.kind === 'section') {
     const res = await M.placeSection(d.id, d.target.beforeId, d.target.afterId);
     if (res?.length) done('Section moved');
   } else if (commit && d.target?.into) {
@@ -285,7 +324,31 @@ async function endDrag(commit = true) {
   render();
 }
 
+async function dropInTrash(d) {
+  if (d.kind === 'step') {
+    await M.deleteStep(d.id, d.stepId);
+    done(d.recType === 'note' ? 'Sub-note deleted' : 'Subtask deleted');
+    return;
+  }
+  const rec = store.get(d.id);
+  if (!rec) return;
+  // A section asks first, with the usual choice of moving or deleting what's in it.
+  if (d.kind === 'section') return deleteSec(rec);
+  await M.deleteRecords([rec.id], 'Delete');
+  done(rec.type === 'note' ? 'Note deleted' : 'Deleted');
+}
+
+function trashSpot() {
+  let bin = document.querySelector('.trash');
+  if (!bin) {
+    bin = el('div', { class: 'trash', 'aria-hidden': 'true' }, el('span', { class: 'trash-icon' }, '🗑'), el('span', {}, 'Drop here to delete'));
+    document.body.append(bin);
+  }
+  return bin;
+}
+
 export function bindDrag(root) {
+  trashSpot();
   // ----- mouse -----
   let pending = null;
   root.addEventListener('mousedown', (e) => {

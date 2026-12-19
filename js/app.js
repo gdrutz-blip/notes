@@ -10,10 +10,9 @@ import { setOpenDetail, landed, done, doUndo, doRedo } from './ui/actions.js';
 import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
-import { bindSwipe } from './ui/swipe.js';
 import { navKey, reapplySel, letGo, bindKeys } from './ui/keys.js';
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.2.2';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -359,7 +358,6 @@ function buildLayout() {
   bindListEvents(pages);
   bindListEvents(focus);
   bindDrag(pages);
-  bindSwipe(pages);
   bindKeys();
   document.addEventListener('keydown', onKey);
 }
