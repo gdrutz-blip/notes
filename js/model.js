@@ -794,6 +794,26 @@ export async function deleteSection(id, destSectionId = null) {
   return store.save(recs, `Deleted section ${cur.name}`);
 }
 
+// Delete a section with everything in it (its subsections, notes or tasks, done ones and
+// pictures too), as one step so a single Undo brings it all back (his ask, Dec 19).
+export async function deleteSectionAll(id) {
+  const cur = store.get(id);
+  if (!cur) return null;
+  const doomed = [cur, ...subsections(id)];
+  const ids = new Set(doomed.map((s) => s.id));
+  const list = [...store.all('item'), ...store.all('note')].filter((r) => r.page === cur.page && ids.has(r.sectionId));
+  for (const r of [...list]) for (const imgId of r.images || []) list.push(store.get(imgId));
+  return store.remove([...list.filter(Boolean), ...doomed], `Deleted section ${cur.name}`);
+}
+
+// How many records deleteSectionAll would delete (not counting sections and pictures).
+export function sectionContents(id) {
+  const cur = store.get(id);
+  if (!cur) return 0;
+  const ids = new Set([id, ...subsections(id).map((s) => s.id)]);
+  return [...store.all('item'), ...store.all('note')].filter((r) => r.page === cur.page && ids.has(r.sectionId)).length;
+}
+
 export async function moveSection(id, dir) {
   const cur = store.get(id);
   if (!cur) return null;

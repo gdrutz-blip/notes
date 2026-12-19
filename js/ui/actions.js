@@ -46,8 +46,14 @@ export function landed(sectionId, rowId = null) {
 
 export async function doUndo() {
   const label = await store.undo();
-  if (label) toast(`Undone: ${label}`, { ms: 2500 });
+  if (label) toast(`Undone: ${label}`, { ms: 4000, action: { label: 'Redo', run: doRedo } });
   else toast('Nothing to undo', { ms: 1800 });
+}
+
+export async function doRedo() {
+  const label = await store.redo();
+  if (label) toast(`Redone: ${label}`, { ms: 2500, undo: doUndo });
+  else toast('Nothing to redo', { ms: 1800 });
 }
 
 export function done(label) {
@@ -227,6 +233,8 @@ export async function newSection(page) {
 
 function deleteSec(s) {
   const n = M.sectionCount(s);
+  const all = M.sectionContents(s.id);
+  const what = s.page === 'reference' ? 'note' : 'item';
   const subs = M.subsections(s.id);
   const sel = el('select', { class: 'field' });
   sel.append(el('option', { value: '' }, topLabel(s.page)));
@@ -254,15 +262,26 @@ function deleteSec(s) {
     actions: [
       { label: 'Cancel' },
       {
-        label: 'Delete',
-        danger: true,
+        label: all ? 'Delete and move' : 'Delete',
+        danger: !all,
         onClick: async () => {
           await M.deleteSection(s.id, sel.value || null);
           done(`Deleted ${s.name}`);
           if (sel.value) landed(sel.value);
         },
       },
-    ],
+      // Or delete the section with everything in it (his ask, Dec 19). Undo brings it all back.
+      all
+        ? {
+            label: `Delete all ${all} ${what}${all > 1 ? 's' : ''}`,
+            danger: true,
+            onClick: async () => {
+              await M.deleteSectionAll(s.id);
+              done(`Deleted ${s.name} and its ${what}s`);
+            },
+          }
+        : null,
+    ].filter(Boolean),
   });
 }
 

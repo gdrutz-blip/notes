@@ -6,13 +6,13 @@ import { PAGES, PAGE_NAMES, isTyping, el } from './util.js';
 import { ui, setRender, persist } from './ui/state.js';
 import { renderPage, renderFocus, bindListEvents, openNewStep } from './ui/lists.js';
 import { openPanel, closePanel, refreshPanel, isPanelOpen, contactEditor, guessName, googleUrl } from './ui/detail.js';
-import { setOpenDetail, landed, done, doUndo } from './ui/actions.js';
+import { setOpenDetail, landed, done, doUndo, doRedo } from './ui/actions.js';
 import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
 import { bindSwipe } from './ui/swipe.js';
 
-export const APP_VERSION = '1.1.8';
+export const APP_VERSION = '1.1.9';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -193,6 +193,7 @@ function headerMenu(anchor) {
     { label: 'Shortcuts', onClick: openShortcuts },
     { label: 'Settings, sync and export', onClick: openSettings },
     store.canUndo() ? { label: `Undo: ${store.lastUndoLabel()}`, onClick: doUndo } : null,
+    store.canRedo() ? { label: `Redo: ${store.lastRedoLabel()}`, onClick: doRedo } : null,
   ]);
 }
 
@@ -229,6 +230,12 @@ function onKey(e) {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     doUndo();
+    return;
+  }
+  // Redo: Ctrl+Y, or Ctrl+Shift+Z / Cmd+Shift+Z (his ask, Dec 19).
+  if ((e.ctrlKey || e.metaKey) && ((!e.shiftKey && e.key.toLowerCase() === 'y') || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+    e.preventDefault();
+    doRedo();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
