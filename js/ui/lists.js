@@ -322,6 +322,10 @@ export function startInlineEdit(row, rec) {
     finished = true;
     if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
     const v = cleanText(ta);
+    // Show the plain row again straight away: the list can't redraw while another row is being edited.
+    const shown = (save && v ? v.split('\n')[0] : rec.title) || (rec.type === 'note' ? 'Untitled' : '');
+    if (ta.isConnected) ta.replaceWith(el('div', { class: 'row-title', html: richText(shown) }));
+    row.classList.remove('editing');
     let id = rec.id;
     if (save && v && v !== rec.title && store.get(rec.id)) {
       if (rec.resurfaced) await M.clearResurfaced(rec.id);
@@ -347,6 +351,7 @@ export function startInlineEdit(row, rec) {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit?.id === rec.id) ui.inlineEdit = null;
+    row.remove();
     if (store.get(rec.id)) {
       await M.deleteRecords([rec.id], 'Delete');
       done(rec.type === 'note' ? 'Note deleted' : 'Deleted');
@@ -392,6 +397,9 @@ function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = n
     finished = true;
     if (ui.inlineEdit === own) ui.inlineEdit = null;
     const v = cleanText(ta);
+    // Plain text while it saves, so it never looks like a second open edit box.
+    if (mode && v) ta.replaceWith(el('div', { class: 'row-title', html: richText(v.split('\n')[0]) }));
+    else box.remove();
     const res = mode && v ? await save(v) : null;
     box.remove();
     if ((mode === 'enter' || mode === 'sub' || mode === 'done') && v) {
@@ -539,6 +547,8 @@ export function startStepEdit(stepEl, itemId, stepId) {
     finished = true;
     if (ui.inlineEdit?.id === key) ui.inlineEdit = null;
     const v = cleanText(ta);
+    if (ta.isConnected) ta.replaceWith(el('span', { class: 'step-t', html: richText((save && v) || step.text || ' ') }));
+    stepEl.classList.remove('editing');
     if (save && v && v !== step.text) await M.setStepText(itemId, stepId, v);
     if ((next === 'enter' || next === 'sub') && store.get(itemId)) {
       renderSync();
@@ -550,6 +560,7 @@ export function startStepEdit(stepEl, itemId, stepId) {
     if (finished) return;
     finished = true;
     if (ui.inlineEdit?.id === key) ui.inlineEdit = null;
+    stepEl.remove();
     await M.deleteStep(itemId, stepId);
     done(it.type === 'note' ? 'Sub-note deleted' : 'Subtask deleted');
   };
@@ -610,8 +621,12 @@ export function bindListEvents(root) {
       await M.toggleStep(itemId, stepId);
       return;
     }
-    if (target.closest('.proj-toggle') && id) {
+    // The fold arrow, or the empty space to the right of the text on a task with subtasks,
+    // folds or unfolds them. Tapping the text itself still edits it.
+    const besideText = row && !row.classList.contains('editing') && !target.closest('.row-title, .inline-edit, button, a, input, textarea') && row.querySelector('.proj-toggle');
+    if (id && !ui.dragging && (target.closest('.proj-toggle') || besideText)) {
       e.stopPropagation();
+      lastTap = { id: null, t: 0 };
       if (ui.collapsed.has(id)) ui.collapsed.delete(id);
       else ui.collapsed.add(id);
       persist();
