@@ -151,10 +151,10 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
   background: var(--sw); display: grid; place-items: center; font-size: 0.8em; color: var(--muted);
 }
 .swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.swatch.sw-none { --sw: var(--bg); }
-.swatch.sw-blue { --sw: #cfe0f7; } .swatch.sw-green { --sw: #cfe8d6; } .swatch.sw-yellow { --sw: #f6e7a8; }
-.swatch.sw-orange { --sw: #f6d3b5; } .swatch.sw-pink { --sw: #f3cddb; } .swatch.sw-purple { --sw: #dccff2; }
-.swatch.sw-grey { --sw: #dde1e3; }
+.sw-none { --sw: var(--bg); }
+.sw-blue { --sw: #cfe0f7; } .sw-green { --sw: #cfe8d6; } .sw-yellow { --sw: #f6e7a8; }
+.sw-orange { --sw: #f6d3b5; } .sw-pink { --sw: #f3cddb; } .sw-purple { --sw: #dccff2; }
+.sw-grey { --sw: #dde1e3; }
 .col-title { display: none; margin: 4px 2px 8px; font-size: 1.05rem; color: var(--text-2); font-weight: 600; }
 
 @media (min-width: 900px) {
@@ -430,6 +430,7 @@ body.searching .pages, body.searching .tabs, body.searching .focus-strip { displ
 .menu-item[disabled] { opacity: 0.45; cursor: default; }
 .mi-label { flex: 1; }
 .mi-hint { color: var(--muted); font-size: 0.82em; }
+.mi-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--sw); border: 1px solid var(--border); }
 .mi-arrow { color: var(--muted); }
 .menu-back { padding: 8px 16px; color: var(--accent); }
 
@@ -524,3 +525,29 @@ textarea.field { resize: vertical; }
 .row.new-row:hover { background: transparent; }
 .step-li.new-step { padding-left: calc(53px + var(--lvl, 0) * 18px); }
 .inline-edit::placeholder { color: var(--muted); }
+
+/* Section heading colours (his pick, Dec 19): chosen in the heading's ⋯ menu. */
+.sec.hc-blue { --hc: #cfe0f7; --hc-text: #1f3d63; --hc-bar: #5b8bd0; }
+.sec.hc-green { --hc: #cfe8d6; --hc-text: #1f4a2c; --hc-bar: #4f9a68; }
+.sec.hc-yellow { --hc: #f6e7a8; --hc-text: #5a4a0f; --hc-bar: #c9a227; }
+.sec.hc-orange { --hc: #f6d3b5; --hc-text: #6a3713; --hc-bar: #d9803c; }
+.sec.hc-pink { --hc: #f3cddb; --hc-text: #6a2440; --hc-bar: #cf6690; }
+.sec.hc-purple { --hc: #dccff2; --hc-text: #3f2a66; --hc-bar: #8a6bc9; }
+.sec.hc-grey { --hc: #dde1e3; --hc-text: #333a3e; --hc-bar: #8a949a; }
+@media (prefers-color-scheme: dark) {
+  .sec.hc-blue { --hc: #26405e; --hc-text: #d6e5fa; --hc-bar: #6f9fe0; }
+  .sec.hc-green { --hc: #234530; --hc-text: #d3ecdb; --hc-bar: #62b07e; }
+  .sec.hc-yellow { --hc: #4a3f14; --hc-text: #f6e7a8; --hc-bar: #d4b13a; }
+  .sec.hc-orange { --hc: #4d3019; --hc-text: #f8dcc4; --hc-bar: #e08f4d; }
+  .sec.hc-pink { --hc: #4a2333; --hc-text: #f5d3e0; --hc-bar: #d87aa0; }
+  .sec.hc-purple { --hc: #352a4d; --hc-text: #e2d7f5; --hc-bar: #9b80d6; }
+  .sec.hc-grey { --hc: #33383a; --hc-text: #e0e4e6; --hc-bar: #8f999f; }
+}
+.sec.hc > .sec-head { background: var(--hc); box-shadow: inset 4px 0 0 var(--hc-bar); }
+.sec.hc > .sec-head .sec-name { color: var(--hc-text); }
+.sec.hc > .sec-head .caret, .sec.hc > .sec-head .sec-count, .sec.hc > .sec-head .sec-add, .sec.hc > .sec-head .more { color: var(--hc-text); }
+.sec.hc > .sec-body { border-left-color: var(--hc-bar); }
+
+/* Keyboard moves (his pick, Dec 19): the row the arrow keys are on. */
+.row:focus { outline: none; }
+.row.kb-sel { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; background: var(--accent-soft); }

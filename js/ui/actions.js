@@ -217,12 +217,27 @@ export function sectionMenu(anchor, s) {
       n && s.page !== 'reference' ? { label: `Tick off all ${n}`, onClick: () => tickAll(s) } : null,
       n ? { label: `Clear list (delete ${plural(n)})`, danger: true, onClick: () => clearList(s) } : null,
       { label: 'Rename', onClick: () => renameSec(s) },
+      { label: 'Heading colour', hint: colourName(s.colour), sub: () => colourItems(s) },
       { label: 'Move up', disabled: i <= 0, onClick: async () => { await M.moveSection(s.id, -1); done('Section moved'); } },
       { label: 'Move down', disabled: i >= sibs.length - 1, onClick: async () => { await M.moveSection(s.id, 1); done('Section moved'); } },
       { label: 'Delete…', danger: true, onClick: () => deleteSec(s) },
     ].filter(Boolean),
     s.name
   );
+}
+
+const colourName = (c) => (!c || c === 'none' ? 'None' : c[0].toUpperCase() + c.slice(1));
+
+function colourItems(s) {
+  return M.COLOURS.map((c) => ({
+    label: colourName(c),
+    dot: c,
+    hint: (s.colour || 'none') === c ? '✓' : '',
+    onClick: async () => {
+      await M.setSectionColour(s.id, c);
+      done(c === 'none' ? 'Heading colour removed' : `${s.name} is now ${c}`);
+    },
+  }));
 }
 
 async function tickAll(s) {

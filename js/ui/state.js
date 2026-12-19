@@ -24,6 +24,8 @@ export const ui = {
   collapsed: new Set(saved.collapsed || []), // tasks whose subtasks are hidden (open is the default)
   shownEmpty: new Set(), // empty sections kept in view this session (just made, or being added to)
   dragging: false,
+  kbSel: null, // the row the arrow keys are on (keys.js)
+  kbOn: false, // whether that row is highlighted
   inlineEdit: null, // { id, cancel } while a row's text is being edited in place
 };
 

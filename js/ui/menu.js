@@ -58,6 +58,7 @@ export function openMenu(anchor, items, title = '') {
             }
           },
         },
+        it.dot ? el('span', { class: 'mi-dot sw-' + it.dot, 'aria-hidden': 'true' }) : null,
         el('span', { class: 'mi-label' }, it.label),
         it.hint ? el('span', { class: 'mi-hint' }, it.hint) : null,
         it.sub ? el('span', { class: 'mi-arrow' }, '›') : null
