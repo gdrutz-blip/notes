@@ -4,7 +4,7 @@ import * as M from './model.js';
 import * as sync from './sync.js';
 import { PAGES, PAGE_NAMES, isTyping, el } from './util.js';
 import { ui, setRender, persist } from './ui/state.js';
-import { renderPage, renderFocus, bindListEvents } from './ui/lists.js';
+import { renderPage, renderFocus, bindListEvents, openNewStep } from './ui/lists.js';
 import { openPanel, closePanel, refreshPanel, isPanelOpen, contactEditor, guessName, googleUrl } from './ui/detail.js';
 import { setOpenDetail, landed, done, doUndo } from './ui/actions.js';
 import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
@@ -12,7 +12,7 @@ import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } 
 import { bindDrag, cancelDrag } from './ui/drag.js';
 import { bindSwipe } from './ui/swipe.js';
 
-export const APP_VERSION = '1.1.7';
+export const APP_VERSION = '1.1.8';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -30,7 +30,18 @@ function render() {
   });
 }
 
+// Each page's background colour, from Settings (synced between devices).
+function applyColours() {
+  const c = M.pageColours();
+  for (const page of PAGES) {
+    const p = $(`.page[data-page="${page}"]`);
+    if (!p) continue;
+    for (const k of M.COLOURS) p.classList.toggle('tint-' + k, c[page] === k);
+  }
+}
+
 export function renderNow() {
+  applyColours();
   if (ui.inlineEdit) {
     // Rebuilding the list would throw away what's being typed; it redraws when editing ends.
     drawSync();
@@ -49,8 +60,8 @@ export function renderNow() {
 function captureBar(page) {
   const isRef = page === 'reference';
   const input = isRef
-    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: isPhone() || isTouch() ? 'done' : 'enter', placeholder: 'New note', 'aria-label': 'Add a note to Reference' })
-    : el('input', { class: 'cap-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'enter', placeholder: `Add to ${PAGE_NAMES[page]}`, 'aria-label': `Add to ${PAGE_NAMES[page]}` });
+    ? el('textarea', { class: 'cap-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: isPhone() || isTouch() ? 'done' : 'enter', 'aria-label': 'Add a note to Reference' })
+    : el('input', { class: 'cap-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: 'enter', 'aria-label': `Add to ${PAGE_NAMES[page]}` });
   const pill = el('span', { class: 'pill', 'aria-live': 'polite' });
   const update = () => {
     const label = M.previewLabel(page, input.value);
@@ -62,7 +73,7 @@ function captureBar(page) {
       input.style.height = Math.min(input.scrollHeight + 2, 240) + 'px';
     }
   };
-  const submit = async () => {
+  const submit = async (sub = false) => {
     const text = input.value;
     if (!text.trim()) return;
     const res = await M.capture(page, text);
@@ -72,18 +83,29 @@ function captureBar(page) {
     }
     input.value = '';
     update();
+    if (res.section) {
+      done(`Section ${res.section.name} added`);
+      ui.shownEmpty.add(res.section.id);
+      landed(res.sectionId, null);
+      return;
+    }
     const rec = res.item || res.note;
     done(isRef ? 'Note added' : 'Added');
     landed(res.sectionId, rec.id);
     if (res.item) offerContact(page, res.item);
+    // Ctrl+Enter (Cmd+Enter): the next line is a sub-note / subtask of this one (his ask, Dec 19).
+    if (sub && !res.step) {
+      renderNow();
+      openNewStep(rec.id);
+    }
   };
   input.addEventListener('input', update);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       // In Reference, Shift+Enter is a new line in the note; Enter saves (on a phone too).
-      if (isRef && e.shiftKey) return;
+      if (isRef && e.shiftKey && !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
-      submit();
+      submit(e.ctrlKey || e.metaKey);
       if (isPhone() || isTouch()) input.blur(); // on a phone, close the keyboard so the list shows
     } else if (e.key === 'Tab' && ui.tabJump && !input.value.trim()) {
       // In an empty capture bar, Tab moves on to the next page's (Personal, Teaching, Reference),
