@@ -448,9 +448,22 @@ function buildItem(page, line) {
   return { item, created, sectionId };
 }
 
+// "@Garden" on its own (nothing after it) makes an empty section, now that there's
+// no + section button (his ask, Dec 19). A name that matches a section or task is left alone.
+async function sectionOnly(page, text) {
+  if (!/^\s*@\S+\s*$/.test(text)) return null;
+  const parsed = parseLine(page, text.trim());
+  if (!parsed.isNew || parsed.title.trim()) return null;
+  const { sectionId, created } = resolveDest(parsed.dest);
+  await store.save(created, 'Add section');
+  return { section: created[0], sectionId, newSection: created[0] };
+}
+
 // Capture from a page's bar. Returns { records, sectionId, item|note } or null.
 export async function capture(page, text) {
   if (!text || !text.trim()) return null;
+  const bare = await sectionOnly(page, text);
+  if (bare) return bare;
   if (page === 'reference') {
     const lines = text.replace(/\r/g, '').split('\n');
     const first = lines.shift();
@@ -963,6 +976,22 @@ export async function saveContact(c) {
   const cur = store.get(rec.id);
   await store.save({ ...(cur || {}), ...rec }, cur ? 'Edit contact' : 'Add contact');
   return rec;
+}
+
+// ---------- page colours (synced) ----------
+
+export const COLOURS = ['none', 'blue', 'green', 'yellow', 'orange', 'pink', 'purple', 'grey'];
+
+export function pageColours() {
+  return { ...(store.get('setting-colours')?.value || {}) };
+}
+
+export async function setPageColour(page, colour) {
+  const cur = store.get('setting-colours') || { id: 'setting-colours', type: 'setting' };
+  const value = { ...(cur.value || {}) };
+  if (!colour || colour === 'none') delete value[page];
+  else value[page] = colour;
+  return store.save({ ...cur, value }, 'Colour');
 }
 
 // ---------- shortcuts ----------

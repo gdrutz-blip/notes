@@ -224,7 +224,6 @@ export function renderPage(page, listEl) {
       listEl.append(virtualBlock(`tickler-${page}`, 'Tickler', tick.length, tick.flatMap((i) => itemRow(i, { tickler: true }))));
     }
   }
-  listEl.append(el('button', { class: 'add-section', dataset: { page } }, '+ section'));
   if (page !== 'reference') {
     const doneList = M.doneItems(page);
     if (doneList.length) {
@@ -301,11 +300,45 @@ function rowParts(page, id) {
   return { row, steps };
 }
 
+// Where in the text a click landed, as a character offset, so the edit box can put the
+// cursor right there (his ask, Dec 19). Null when the browser can't tell.
+function clickOffset(container, e) {
+  if (!e || e.clientX == null) return null;
+  const doc = container.ownerDocument;
+  let node = null;
+  let off = 0;
+  if (doc.caretPositionFromPoint) {
+    const p = doc.caretPositionFromPoint(e.clientX, e.clientY);
+    if (p) ({ offsetNode: node, offset: off } = p);
+  } else if (doc.caretRangeFromPoint) {
+    const r = doc.caretRangeFromPoint(e.clientX, e.clientY);
+    if (r) ({ startContainer: node, startOffset: off } = r);
+  }
+  if (!node || !container.contains(node) || node.nodeType !== 3) return null;
+  const walker = doc.createTreeWalker(container, 4 /* text */);
+  let total = 0;
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (t === node) return total + off;
+    total += t.nodeValue.length;
+  }
+  return null;
+}
+
+// The click's spot in the shown text, matched to the text being edited (they're the same
+// unless the row showed something else, like "Untitled"). Falls back to the end.
+function cursorAt(shownEl, value, e) {
+  const off = clickOffset(shownEl, e);
+  if (off == null) return value.length;
+  const shown = shownEl.textContent;
+  if (shown !== value && !value.startsWith(shown.slice(0, off))) return value.length;
+  return Math.max(0, Math.min(off, value.length));
+}
+
 // Edit a row's text in place. Clicking away saves, Esc cancels, Enter / Ctrl+Enter save and
 // open the next line, Shift+Enter adds a line (extra lines go into the task's note or the
 // note's body). Backspace in an emptied line deletes the task or note (Undo brings it back).
 // Prefixes work here too ("e milk" moves it to Errands, "A >> B" adds a follow-up).
-export function startInlineEdit(row, rec) {
+export function startInlineEdit(row, rec, clickEv = null) {
   if (ui.inlineEdit) {
     if (ui.inlineEdit.id === rec.id) return;
     ui.inlineEdit.finish(true);
@@ -314,6 +347,7 @@ export function startInlineEdit(row, rec) {
   if (!titleEl) return;
   const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': 'Edit text' });
   ta.value = rec.title || '';
+  const pos = cursorAt(titleEl, ta.value, clickEv);
   titleEl.replaceWith(ta);
   row.classList.add('editing');
   let finished = false;
@@ -378,7 +412,7 @@ export function startInlineEdit(row, rec) {
   ta.addEventListener('blur', () => finish(true));
   autoGrow(ta);
   ta.focus();
-  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  ta.selectionStart = ta.selectionEnd = pos;
 }
 
 // A blank line for typing something new. Enter or Ctrl+Enter with text saves it and opens
@@ -387,7 +421,7 @@ export function startInlineEdit(row, rec) {
 // moves in a level), or does nothing.
 function blankLine({ place, cls, style = '', label, save, onNext, onEmptySub = null }) {
   if (ui.inlineEdit) ui.inlineEdit.finish(true);
-  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', placeholder: label, 'aria-label': label });
+  const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': label });
   const box = el('div', { class: cls, style }, ta);
   place(box);
   let finished = false;
@@ -526,7 +560,7 @@ export function openNewStep(itemId, { afterId = null, child = false } = {}) {
 // Edit a subtask or sub-note right in the list. Same keys as everywhere: Enter adds the next
 // one, Ctrl+Enter one under it, Shift+Enter a line break, Backspace in an emptied line
 // deletes it, Esc cancels, clicking away saves.
-export function startStepEdit(stepEl, itemId, stepId) {
+export function startStepEdit(stepEl, itemId, stepId, clickEv = null) {
   const it = store.get(itemId);
   const step = it && (it.steps || []).find((s) => s.id === stepId);
   if (!step) return;
@@ -539,6 +573,7 @@ export function startStepEdit(stepEl, itemId, stepId) {
   if (!textEl) return;
   const ta = el('textarea', { class: 'inline-edit', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', enterkeyhint: onPhone() ? 'done' : 'next', 'aria-label': 'Edit text' });
   ta.value = step.text || '';
+  const pos = cursorAt(textEl, ta.value, clickEv);
   textEl.replaceWith(ta);
   stepEl.classList.add('editing');
   let finished = false;
@@ -585,7 +620,7 @@ export function startStepEdit(stepEl, itemId, stepId) {
   ta.addEventListener('blur', () => finish(true));
   autoGrow(ta);
   ta.focus();
-  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  ta.selectionStart = ta.selectionEnd = pos;
 }
 
 export function bindListEvents(root) {
@@ -612,7 +647,7 @@ export function bindListEvents(root) {
     if (stepEl && !target.classList.contains('step-cb')) {
       if (target.closest('.inline-edit') || ui.dragging) return;
       const itemId = stepEl.closest('.steps-inline')?.dataset.item;
-      if (itemId) startStepEdit(stepEl, itemId, stepEl.dataset.step);
+      if (itemId) startStepEdit(stepEl, itemId, stepEl.dataset.step, e);
       return;
     }
     if (target.classList.contains('step-cb')) {
@@ -673,15 +708,6 @@ export function bindListEvents(root) {
       render();
       return;
     }
-    if (target.closest('.add-section')) {
-      const page = target.closest('.add-section').dataset.page;
-      const s = await newSection(page);
-      if (s) {
-        renderSync();
-        openNewLine({ page, sectionId: s.id });
-      }
-      return;
-    }
     if (target.closest('.clear-done')) {
       clearDone(target.closest('.clear-done').dataset.page);
       return;
@@ -710,7 +736,7 @@ export function bindListEvents(root) {
       if (target.closest('.inline-edit')) return; // placing the cursor while editing
       // Single click: edit the text right in the list.
       const rec = store.get(id);
-      if (rec && (rec.type === 'item' || rec.type === 'note')) startInlineEdit(row, rec);
+      if (rec && (rec.type === 'item' || rec.type === 'note')) startInlineEdit(row, rec, e);
     }
   });
   root.addEventListener('change', (e) => {

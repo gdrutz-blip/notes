@@ -126,6 +126,35 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
   padding: 10px 12px 0;
 }
 .page > .list { flex: 1 0 auto; padding-bottom: 16px; }
+.page { background: var(--bg); }
+
+/* Page colours, picked in Settings (his ask, Dec 19). Soft tints that keep text readable. */
+.page.tint-blue { --bg: #eaf2fd; --surface-2: #d9e6f8; }
+.page.tint-green { --bg: #e9f5ec; --surface-2: #d6ebdc; }
+.page.tint-yellow { --bg: #fdf6dc; --surface-2: #f4e9bd; }
+.page.tint-orange { --bg: #fdeee2; --surface-2: #f6dcc6; }
+.page.tint-pink { --bg: #fcebf1; --surface-2: #f4d6e1; }
+.page.tint-purple { --bg: #f1ecfb; --surface-2: #e1d8f3; }
+.page.tint-grey { --bg: #f1f3f4; --surface-2: #e1e4e6; }
+@media (prefers-color-scheme: dark) {
+  .page.tint-blue { --bg: #16202c; --surface-2: #22303f; }
+  .page.tint-green { --bg: #15231a; --surface-2: #213328; }
+  .page.tint-yellow { --bg: #262214; --surface-2: #373120; }
+  .page.tint-orange { --bg: #2a1e15; --surface-2: #3b2c20; }
+  .page.tint-pink { --bg: #2a1a21; --surface-2: #3b2730; }
+  .page.tint-purple { --bg: #211b2d; --surface-2: #30283f; }
+  .page.tint-grey { --bg: #202322; --surface-2: #2e3230; }
+}
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.swatch {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--sw); display: grid; place-items: center; font-size: 0.8em; color: var(--muted);
+}
+.swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch.sw-none { --sw: var(--bg); }
+.swatch.sw-blue { --sw: #cfe0f7; } .swatch.sw-green { --sw: #cfe8d6; } .swatch.sw-yellow { --sw: #f6e7a8; }
+.swatch.sw-orange { --sw: #f6d3b5; } .swatch.sw-pink { --sw: #f3cddb; } .swatch.sw-purple { --sw: #dccff2; }
+.swatch.sw-grey { --sw: #dde1e3; }
 .col-title { display: none; margin: 4px 2px 8px; font-size: 1.05rem; color: var(--text-2); font-weight: 600; }
 
 @media (min-width: 900px) {
@@ -246,8 +275,6 @@ body.dragging .sec.empty, .sec.empty.flash { display: block; }
 body.dragging .drop-hint { display: inline; }
 .sec.virtual .sec-name { color: var(--text-2); font-weight: 500; }
 .clear-done { margin: 4px 0 6px 22px; font-size: 0.85em; }
-.add-section { display: block; margin: 10px 4px 14px; color: var(--muted); font-size: 0.9em; }
-.add-section:hover { color: var(--accent); }
 
 /* drag */
 .drag-ghost {

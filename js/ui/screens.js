@@ -6,7 +6,7 @@ import * as db from '../db.js';
 import * as sample from '../sample.js';
 import * as exporter from '../exporter.js';
 import { search, where } from '../search.js';
-import { el, richText, PAGE_NAMES, mailtoHref } from '../util.js';
+import { el, richText, PAGES, PAGE_NAMES, mailtoHref } from '../util.js';
 import { ui, persist, render } from './state.js';
 import { openDetail, done } from './actions.js';
 import { contactEditor, googleUrl } from './detail.js';
@@ -255,6 +255,34 @@ export function openSettings() {
         : null
     );
     body.append(syncBox);
+
+    // Colours (his ask, Dec 19)
+    const cols = M.pageColours();
+    const colourBlock = el('section', { class: 'set-block' }, el('h3', {}, 'Colours'), el('p', { class: 'muted' }, 'A background colour for each page. It follows you to your other devices.'));
+    for (const page of PAGES) {
+      const row = el('div', { class: 'swatches', role: 'group', 'aria-label': `${PAGE_NAMES[page]} colour` });
+      for (const c of M.COLOURS) {
+        const on = (cols[page] || 'none') === c;
+        row.append(
+          el(
+            'button',
+            {
+              class: `swatch sw-${c}`,
+              title: c === 'none' ? 'No colour' : c[0].toUpperCase() + c.slice(1),
+              'aria-label': c === 'none' ? 'No colour' : c,
+              'aria-pressed': on ? 'true' : 'false',
+              onclick: async () => {
+                await M.setPageColour(page, c);
+                refreshScreen();
+              },
+            },
+            c === 'none' ? '✕' : ''
+          )
+        );
+      }
+      colourBlock.append(el('label', { class: 'field-label' }, PAGE_NAMES[page]), row);
+    }
+    body.append(colourBlock);
 
     // Keyboard
     const cbx = (label, key) => {
