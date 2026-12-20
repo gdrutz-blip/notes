@@ -66,11 +66,12 @@ export function itemRow(it, opts = {}) {
 }
 
 function followUpsInline(it) {
-  const box = el('div', { class: 'fu-inline', dataset: { item: it.id }, title: 'Becomes a task when this one is done. Tap to change.' });
-  for (const line of it.followUps) {
+  const box = el('div', { class: 'fu-inline', dataset: { item: it.id }, title: 'Becomes a task when this one is done. Tap to change, ✕ to remove.' });
+  for (const [i, line] of it.followUps.entries()) {
     const p = M.parseLine(it.page, line);
     const r = el('div', { class: 'fu-li' }, el('span', { class: 'fu-arrow', 'aria-hidden': 'true' }, '↳'), el('span', { class: 'fu-t', html: richText('Then: ' + (p.title || line)) }));
     if (p.prefixed && p.label) r.append(el('span', { class: 'muted fu-dest' }, p.label.replace(/^New section: /, '→ ')));
+    r.append(el('button', { class: 'fu-x', dataset: { idx: String(i) }, 'aria-label': 'Remove follow-up', title: 'Remove follow-up' }, '✕'));
     box.append(r);
   }
   return box;
@@ -115,7 +116,7 @@ export function noteRow(n, opts = {}) {
   if (n.starred && !opts.pageLabel) meta.append(el('span', { class: 'star-on' }, '★'));
   const { total } = M.stepCounts(n);
   const open = total > 0 && !ui.collapsed.has(n.id);
-  if (total) meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide sub-notes' : 'Show sub-notes' }, `${open ? '▾' : '▸'} ${total}`));
+  if (total) meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide sub-notes' : 'Show sub-notes' }, open ? '▾' : '▸'));
   if (meta.childNodes.length) main.append(meta);
   row.append(
     el('span', { class: 'note-icon', 'aria-hidden': 'true' }, '▤'),
@@ -664,6 +665,14 @@ export function bindListEvents(root) {
       if (target.closest('.inline-edit') || ui.dragging) return;
       const itemId = stepEl.closest('.steps-inline')?.dataset.item;
       if (itemId) startStepEdit(stepEl, itemId, stepEl.dataset.step, e);
+      return;
+    }
+    const fuX = target.closest('.fu-x');
+    if (fuX && !ui.dragging) {
+      e.stopPropagation();
+      const itemId = fuX.closest('.fu-inline').dataset.item;
+      await M.removeFollowUp(itemId, Number(fuX.dataset.idx));
+      done('Follow-up removed');
       return;
     }
     const fu = target.closest('.fu-inline');

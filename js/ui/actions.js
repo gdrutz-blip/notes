@@ -144,6 +144,7 @@ export function itemMenu(anchor, rec) {
     { label: rec.starred ? 'Unstar (remove from Focus)' : 'Star (add to Focus)', onClick: () => star(rec.id) },
     { label: 'Add to Google Calendar', onClick: () => addToCalendar(rec) },
     { label: 'Add follow-up…', onClick: () => followUp(rec.id) },
+    ...((rec.followUps || []).length ? [{ label: rec.followUps.length > 1 ? 'Remove follow-ups' : 'Remove follow-up', onClick: async () => { await M.removeFollowUp(rec.id); done(rec.followUps.length > 1 ? 'Follow-ups removed' : 'Follow-up removed'); } }] : []),
     { label: 'Delete', danger: true, onClick: async () => { await M.deleteRecords([rec.id]); done('Deleted'); } },
   ]);
 }
