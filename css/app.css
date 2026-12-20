@@ -281,9 +281,9 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 .sec-count { color: var(--muted); margin-left: -4px; }
 .sec-body { padding-left: 10px; border-left: 2px solid var(--surface-2); margin-left: 9px; }
 .sec.empty { display: none; }
-body.dragging .sec.empty, .sec.empty.flash { display: block; }
+/* Empty sections stay hidden during a drag too, so nothing moves under the finger (his ask, Dec 20). */
+.sec.empty.flash { display: block; }
 .drop-hint { display: none; }
-body.dragging .drop-hint { display: inline; }
 .sec.virtual .sec-name { color: var(--text-2); font-weight: 500; }
 .clear-done { margin: 4px 0 6px 22px; font-size: 0.85em; }
 
@@ -315,7 +315,6 @@ body.dragging .pages, body.dragging .page { overflow: hidden !important; overscr
 @media (pointer: coarse) {
   .row, .sec-head { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 }
-body.dragging .top-group { min-height: 34px; outline: 1px dashed var(--border); outline-offset: -1px; }
 
 /* ---------- search results ---------- */
 .results { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 60px; background: var(--bg); }
