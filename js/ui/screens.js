@@ -122,7 +122,7 @@ export function openContacts() {
 export function openShortcuts() {
   openScreen('Shortcuts', (body) => {
     const sc = M.shortcuts();
-    body.append(el('p', { class: 'muted' }, 'Type the letter and a space before an item. "@Name" files into any section by its first letters. ">>" adds follow-ups.'));
+    body.append(el('p', { class: 'muted' }, 'Type the letter and a space before an item. "@Name" files into any section by its first letters. ">>" adds follow-ups; tap ✕ beside one to remove it.'));
     const inputs = {};
     for (const key of Object.keys(M.KEY_LABELS)) {
       const input = el('input', { class: 'field short', type: 'text', spellcheck: 'false', autocapitalize: 'off', 'aria-label': M.KEY_LABELS[key] });

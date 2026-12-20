@@ -673,6 +673,14 @@ export async function clearFocus() {
   return store.save(list, 'Clear Focus');
 }
 
+// Takes one follow-up off a task (index), or all of them (index null). His ask, Dec 20.
+export async function removeFollowUp(id, index = null) {
+  const cur = store.get(id);
+  if (!cur || !(cur.followUps || []).length) return null;
+  const list = index == null ? [] : cur.followUps.filter((_, i) => i !== index);
+  return updateItem(id, { followUps: list }, index == null ? 'Remove follow-ups' : 'Remove follow-up');
+}
+
 export async function addFollowUp(id, text) {
   const cur = store.get(id);
   if (!cur || !text.trim()) return null;
