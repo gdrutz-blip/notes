@@ -161,8 +161,20 @@ function noteMenu(anchor, rec) {
     { label: 'Move to', sub: () => destinations(rec) },
     { label: rec.starred ? 'Unstar (remove from Focus)' : 'Star (add to Focus)', onClick: () => star(rec.id) },
     { label: 'Add to Google Calendar', onClick: () => addToCalendar(rec) },
+    { label: 'Make it a section', onClick: () => makeSection(rec.id) },
     { label: 'Delete', danger: true, onClick: async () => { await M.deleteRecords([rec.id]); done('Note deleted'); } },
   ]);
+}
+
+// A Reference note, or one of its sub-notes, becomes its own section (his ask, Dec 20).
+export async function makeSection(id, stepId = null) {
+  const sec = stepId ? await M.stepToSection(id, stepId) : await M.noteToSection(id);
+  if (!sec) return null;
+  ui.open[sec.id] = true;
+  persist();
+  done(`${sec.name} is now a section`);
+  flashSection(sec.id);
+  return sec;
 }
 
 export async function star(id) {
