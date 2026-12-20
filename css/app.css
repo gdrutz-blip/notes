@@ -198,8 +198,11 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 /* ---------- rows ---------- */
 .row {
   position: relative; display: flex; align-items: flex-start; gap: 8px;
-  padding: 7px 4px 7px 6px; border-radius: 8px; outline: none;
+  padding: 7px 0 7px 6px; border-radius: 8px; outline: none;
 }
+/* A row's + and ⋯ sit right next to each other at the right edge, the same as on a
+   section heading, so every + and every ⋯ on the page is in one column (his ask, Dec 20). */
+.row > .item-add + .more { margin-left: -8px; }
 .row:hover { background: var(--surface-2); }
 .row.flash, .sec.flash > .sec-head { animation: flash 2.4s ease-out; }
 @keyframes flash { 0%, 30% { background: var(--flash); } 100% { background: transparent; } }
