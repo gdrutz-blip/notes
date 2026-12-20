@@ -218,7 +218,9 @@ function topBlock(page, t) {
         el('span', { class: 'sec-name' }, TOP_NAMES[page]),
         count ? el('span', { class: 'sec-count' }, `, ${count}`) : null
       ),
-      addBtn(TOP_NAMES[page])
+      addBtn(TOP_NAMES[page]),
+      // Holds the place of the ⋯ menu other headings have, so every + lines up.
+      el('span', { class: 'sec-gap', 'aria-hidden': 'true' })
     )
   );
   if (open) {
