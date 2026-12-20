@@ -20,9 +20,10 @@ const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? f
 
 let drag = null; // { id, kind, page, view, ghost, x, y, target }
 let tickTimer = null;
-const EDGE = 28; // px from the screen's side that turns the page
-const ZONE = 56; // px from the list's top or bottom that scrolls it
-const TURN_MS = 550;
+const EDGE = 24; // px from the screen's side that turns the page
+const ZONE = 40; // px from the list's top or bottom that scrolls it
+const SETTLE = 12; // px the item must move after pickup before any scrolling or page turn
+const TURN_MS = 700;
 let hoverTimer = null;
 let hoverKey = null;
 // Nesting waits for the pointer to rest on the middle of another row (his ask, Dec 19:
@@ -148,6 +149,9 @@ function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
   if (drag.target?.trash || drag.target?.cancel) return; // resting on the bar: no scrolling or page turns
+  // Picking something up near an edge shouldn't start the list moving (his ask, Dec 20):
+  // nothing scrolls or turns until the item has actually been moved.
+  if (!drag.moved) return;
   if (nest && (drag.kind === 'item' || drag.kind === 'note') && !drag.target?.into && Date.now() - nest.at >= NEST_MS) moveDrag(x, y);
   // Scroll up or down.
   let pageEl = null;
@@ -196,6 +200,8 @@ function tick() {
 
 function moveDrag(x, y) {
   if (!drag) return;
+  if (drag.x0 == null) { drag.x0 = x; drag.y0 = y; }
+  else if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) > SETTLE) drag.moved = true;
   drag.x = x;
   drag.y = y;
   drag.ghost.style.left = x - drag.dx + 'px';
@@ -418,7 +424,8 @@ export function bindDrag(root) {
       moveDrag(t.clientX, t.clientY);
       return;
     }
-    if (hold && Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 8) {
+    // The browser has started scrolling the list or swiping the page: that's not a hold.
+    if (hold && (!e.cancelable || Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 8)) {
       clearTimeout(hold.timer);
       hold = null;
     }
@@ -453,8 +460,16 @@ export function bindDrag(root) {
       held.addEventListener('touchmove', onMove, { passive: false });
       held.addEventListener('touchend', onEnd);
       held.addEventListener('touchcancel', onCancel);
+      const pagesEl = document.querySelector('.pages');
+      const pageEl = row.closest('.page');
+      const sx = pagesEl ? pagesEl.scrollLeft : 0;
+      const sy = pageEl ? pageEl.scrollTop : 0;
       hold = { row, x: t.clientX, y: t.clientY, timer: setTimeout(() => {
-        if (hold && startDrag(hold.row, hold.x, hold.y)) moveDrag(hold.x, hold.y);
+        if (!hold) return;
+        // If the list or the pages moved while the finger was down, it was a scroll or a swipe.
+        if (pagesEl && Math.abs(pagesEl.scrollLeft - sx) > 2) { hold = null; return; }
+        if (pageEl && Math.abs(pageEl.scrollTop - sy) > 2) { hold = null; return; }
+        if (startDrag(hold.row, hold.x, hold.y)) moveDrag(hold.x, hold.y);
       }, 420) };
     },
     { passive: true }

@@ -88,6 +88,8 @@ function stepsInline(it) {
   const box = el('div', { class: 'steps-inline' + (isNote ? ' sub-notes' : ''), dataset: { item: it.id } });
   for (const s of it.steps || []) {
     if (!(s.text || '').trim()) continue;
+    // Ticked-off subtasks leave the list (his ask, Dec 20); they stay in the task's details.
+    if (!isNote && s.done) continue;
     const r = el('div', { class: 'step-li' + (isNote ? ' sub-note' : s.done ? ' checked' : ''), style: `--lvl:${s.level || 0}`, dataset: { step: s.id } });
     if (isNote) r.append(el('span', { class: 'step-dot', 'aria-hidden': 'true' }, '•'));
     else {
@@ -683,7 +685,9 @@ export function bindListEvents(root) {
     if (target.classList.contains('step-cb')) {
       const itemId = target.closest('.steps-inline').dataset.item;
       const stepId = target.closest('.step-li').dataset.step;
+      const wasDone = store.get(itemId)?.steps?.find((s) => s.id === stepId)?.done;
       await M.toggleStep(itemId, stepId);
+      if (!wasDone) done('Ticked off');
       return;
     }
     // The fold arrow, or the empty space to the right of the text on a task with subtasks,

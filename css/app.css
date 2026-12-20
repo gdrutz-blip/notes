@@ -308,6 +308,9 @@ body.dragging-section .sec-body { pointer-events: none; }
 .sec-head.drop-before { box-shadow: 0 -3px 0 var(--accent); }
 .drop-into { background: var(--accent-soft) !important; outline: 2px dashed var(--accent); outline-offset: -2px; }
 body.dragging { user-select: none; -webkit-user-select: none; }
+/* Once something is picked up, the list and the pages hold still under the finger; only the
+   drag itself scrolls them (near the top or bottom, or a pause at the screen's side). */
+body.dragging .pages, body.dragging .page { overflow: hidden !important; overscroll-behavior: none; scroll-snap-type: none; }
 /* Phones: press and hold on a row starts a drag, not text selection or the copy menu. */
 @media (pointer: coarse) {
   .row, .sec-head { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
