@@ -516,6 +516,15 @@ body.dragging .drop-bar { display: flex; }
 .trash.trash-on { background: var(--danger); color: var(--surface); border-style: solid; transform: scale(1.08); }
 .trash-icon { font-size: 1.2em; }
 .step-ghost { list-style: none; padding: 4px 8px; border-radius: 6px; }
+/* Reference: drag a note or sub-note onto this strip to make it a section (Dec 20). Floats over the list. */
+.drop-left {
+  position: fixed; display: none; z-index: 85; pointer-events: none; box-sizing: border-box;
+  border: 2px dashed var(--muted); border-radius: 14px; background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text-2); font-weight: 600; align-items: center; justify-content: center;
+}
+.drop-left.show { display: flex; }
+.drop-left span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; letter-spacing: 0.04em; }
+.drop-left.left-on { background: var(--accent, #2b6cb0); border-color: var(--accent, #2b6cb0); border-style: solid; color: var(--surface); }
 
 /* ---------- toast ---------- */
 .toast {

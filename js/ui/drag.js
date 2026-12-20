@@ -10,10 +10,12 @@
 // Subtasks and sub-notes can be held and dragged too, onto the trash.
 // To give up on a move (his ask, Dec 20): drop it on Cancel beside the trash, or back on
 // the spot it came from. Nothing changes either way.
+// In Reference, dragging a note or sub-note to the strip along the left side of the page
+// makes it its own section (his ask, Dec 20). The strip floats over the list, so nothing moves.
 import * as store from '../store.js';
 import * as M from '../model.js';
 import { ui, render, persist } from './state.js';
-import { done, landed, deleteSec } from './actions.js';
+import { done, landed, deleteSec, makeSection } from './actions.js';
 import { PAGES, el } from '../util.js';
 
 const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
@@ -31,6 +33,8 @@ let hoverKey = null;
 // where it would go.
 const NEST_MS = 650;
 let nest = null; // { id, at }
+const LEFT_W = 64; // width of the "New section" strip on the Reference page's left side
+const LEFT_PULL = 24; // px it must be pulled left first, so grabbing near the left doesn't count
 
 // What a press can grab: a row, or a section's heading (not its ⋯ button).
 function grabbable(target) {
@@ -59,6 +63,7 @@ function startDrag(node, x, y) {
   ghost.style.top = rect.top + 'px';
   document.body.append(ghost);
   drag = { id: rec.id, kind: rec.type, page: rec.page, view: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
+  if (rec.type === 'note' && rec.page === 'reference') showLeftStrip();
   startTicks();
   row.classList.add('drag-src');
   ui.dragging = true;
@@ -67,7 +72,7 @@ function startDrag(node, x, y) {
   return true;
 }
 
-// A subtask or sub-note: it can only go to the trash.
+// A subtask or sub-note: it can only go to the trash (or, for a sub-note, the left strip).
 function startStepDrag(li, x, y) {
   const itemId = li.closest('.steps-inline')?.dataset.item;
   const rec = itemId && store.get(itemId);
@@ -80,6 +85,7 @@ function startStepDrag(li, x, y) {
   ghost.style.top = rect.top + 'px';
   document.body.append(ghost);
   drag = { id: rec.id, stepId: li.dataset.step, kind: 'step', recType: rec.type, page: rec.page, view: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
+  if (rec.type === 'note' && rec.page === 'reference') showLeftStrip();
   startTicks();
   li.classList.add('drag-src');
   ui.dragging = true;
@@ -123,7 +129,40 @@ function moveSectionDrag(under, y) {
   drag.target = { beforeId: before ? n.dataset.sectionId : null, afterId: before ? null : n.dataset.sectionId };
 }
 
+// The strip sits over the left side of the Reference page, below the page's top,
+// clear of the phone's page-turn edge.
+function showLeftStrip() {
+  const pageEl = listFor('reference');
+  const strip = leftStrip();
+  if (!pageEl || !strip) return;
+  const r = pageEl.getBoundingClientRect();
+  const left = r.left + (drag.phone ? EDGE : 0);
+  drag.left = { from: left, to: left + LEFT_W };
+  strip.style.left = left + 'px';
+  strip.style.width = LEFT_W + 'px';
+  strip.style.top = r.top + 'px';
+  strip.style.height = (r.height || 0) + 'px';
+  strip.classList.add('show');
+}
+
+function onLeftStrip(x) {
+  const z = drag.left;
+  if (!z || !drag.moved || drag.view !== 'reference') return false;
+  if (x < z.from || x >= z.to) return false;
+  return drag.x0 >= z.to || x <= drag.x0 - LEFT_PULL;
+}
+
+function leftStrip() {
+  let strip = document.querySelector('.drop-left');
+  if (!strip && document.body) {
+    strip = el('div', { class: 'drop-left', 'aria-hidden': 'true' }, el('span', {}, 'New section'));
+    document.body.append(strip);
+  }
+  return strip;
+}
+
 function clearIndicator() {
+  document.querySelector('.drop-left')?.classList.remove('left-on');
   document.querySelector('.trash')?.classList.remove('trash-on');
   document.querySelector('.drop-cancel')?.classList.remove('cancel-on');
   document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
@@ -148,7 +187,7 @@ function listFor(page) {
 function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
-  if (drag.target?.trash || drag.target?.cancel) return; // resting on the bar: no scrolling or page turns
+  if (drag.target?.trash || drag.target?.cancel || drag.target?.section) return; // resting on the bar or strip: no scrolling or page turns
   // Picking something up near an edge shouldn't start the list moving (his ask, Dec 20):
   // nothing scrolls or turns until the item has actually been moved.
   if (!drag.moved) return;
@@ -216,6 +255,12 @@ function moveDrag(x, y) {
   if (stop) {
     stop.classList.add('cancel-on');
     drag.target = { cancel: true };
+    nest = null;
+    return;
+  }
+  if (drag.left && onLeftStrip(x)) {
+    leftStrip()?.classList.add('left-on');
+    drag.target = { section: true };
     nest = null;
     return;
   }
@@ -319,6 +364,7 @@ async function endDrag(commit = true) {
   clearIndicator();
   document.querySelectorAll('.drag-src').forEach((n) => n.classList.remove('drag-src'));
   document.body.classList.remove('dragging', 'dragging-section', 'dragging-step');
+  document.querySelector('.drop-left')?.classList.remove('show');
   ui.tempOpen.clear();
   // Keep ui.dragging true for a moment so the drop doesn't count as a tap.
   setTimeout(() => {
@@ -326,6 +372,8 @@ async function endDrag(commit = true) {
   }, 50);
   if (commit && d.target?.cancel) {
     // left as it was
+  } else if (commit && d.target?.section) {
+    await makeSection(d.id, d.kind === 'step' ? d.stepId : null);
   } else if (commit && d.target?.trash) {
     await dropInTrash(d);
   } else if (commit && d.target && d.kind === 'section') {
