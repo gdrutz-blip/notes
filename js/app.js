@@ -12,7 +12,7 @@ import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } 
 import { bindDrag, cancelDrag } from './ui/drag.js';
 import { navKey, reapplySel, letGo, bindKeys } from './ui/keys.js';
 
-export const APP_VERSION = '1.2.4';
+export const APP_VERSION = '1.2.5';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
