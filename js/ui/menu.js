@@ -129,6 +129,24 @@ export function promptText(title, { value = '', placeholder = '', okLabel = 'Sav
       ? el('textarea', { class: 'field', rows: 3, placeholder, spellcheck: 'true' })
       : el('input', { class: 'field', type: 'text', placeholder, spellcheck: 'true', autocapitalize: 'sentences' });
     input.value = value;
+    if (value) {
+      // Rename: start with the old text selected so typing replaces it.
+      let picked = false;
+      const pick = () => {
+        if (picked) return;
+        picked = true;
+        const all = () => {
+          try {
+            input.setSelectionRange(0, input.value.length);
+          } catch {
+            input.select();
+          }
+        };
+        all();
+        setTimeout(all, 0);
+      };
+      input.addEventListener('focus', pick);
+    }
     const finish = (v) => {
       if (done) return;
       done = true;
