@@ -740,12 +740,25 @@ export async function addFollowUp(id, text) {
 
 export async function clearResurfaced(id) {
   const cur = store.get(id);
-  if (cur && cur.resurfaced) await store.save({ ...cur, resurfaced: false }, null, { quiet: true });
+  if (cur && cur.resurfaced) await store.save({ ...cur, resurfaced: false, resurfacedOn: null }, null, { quiet: true });
 }
 
 // Items whose Tickler date has come go back to the top of their section,
 // highlighted. Runs every time the app opens or comes back into view.
+// The "back from Tickler" highlight lasts for the day the task came back, then goes by itself
+// (a tap on the task clears it sooner). Highlights from before this rule get today as their day.
+async function fadeResurfaced(t) {
+  const recs = [];
+  for (const i of store.all('item')) {
+    if (!i.resurfaced) continue;
+    if (!i.resurfacedOn) recs.push({ ...i, resurfacedOn: t });
+    else if (i.resurfacedOn < t || i.done) recs.push({ ...i, resurfaced: false, resurfacedOn: null });
+  }
+  if (recs.length) await store.save(recs, null, { quiet: true });
+}
+
 export async function processTickler(t = today()) {
+  await fadeResurfaced(t);
   const due = store.all('item').filter((i) => i.showOn && i.showOn <= t && !i.done);
   if (!due.length) return 0;
   const recs = [];
@@ -754,7 +767,7 @@ export async function processTickler(t = today()) {
     const sid = effectiveSection(i);
     const k = i.page + '|' + sid;
     bump[k] = (bump[k] || 0) + 1;
-    recs.push({ ...i, showOn: null, resurfaced: true, order: topOrder(i.page, sid) - bump[k] });
+    recs.push({ ...i, showOn: null, resurfaced: true, resurfacedOn: t, order: topOrder(i.page, sid) - bump[k] });
   }
   await store.save(recs, null);
   return recs.length;

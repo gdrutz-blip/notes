@@ -38,6 +38,7 @@ export function itemRow(it, opts = {}) {
   row.append(cb);
   const meta = el('div', { class: 'row-meta' });
   if (opts.pageLabel) meta.append(el('span', { class: 'tag page-tag' }, PAGE_NAMES[it.page]));
+  if (it.resurfaced && !it.done) meta.append(el('span', { class: 'tag back-tag' }, 'Back from Tickler'));
   if (it.done) meta.append(el('span', { class: 'muted' }, `Done ${fmtDate(localDate(it.doneAt), t)}`));
   if (opts.tickler) meta.append(el('span', { class: 'date-label' }, `Shows ${fmtDate(it.showOn, t)}`));
   if ((opts.tickler || it.done) && it.sectionId && store.get(it.sectionId)) meta.append(el('span', { class: 'muted' }, M.sectionLabel(store.get(it.sectionId))));
@@ -397,6 +398,7 @@ export function startInlineEdit(row, rec, clickEv = null) {
   // Back from Tickler: the highlight has done its job once the row is touched.
   if (rec.resurfaced) {
     row.classList.remove('resurfaced');
+    row.querySelector('.back-tag')?.remove();
     M.clearResurfaced(rec.id);
   }
   watchKeyboard();
