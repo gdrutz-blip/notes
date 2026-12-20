@@ -8,6 +8,8 @@
 // Deleting is done by dropping on the trash spot that shows while dragging (his ask, Dec 19:
 // swiping between pages was deleting things by accident, so swipe to delete is gone).
 // Subtasks and sub-notes can be held and dragged too, onto the trash.
+// To give up on a move (his ask, Dec 20): drop it on Cancel beside the trash, or back on
+// the spot it came from. Nothing changes either way.
 import * as store from '../store.js';
 import * as M from '../model.js';
 import { ui, render, persist } from './state.js';
@@ -122,6 +124,7 @@ function moveSectionDrag(under, y) {
 
 function clearIndicator() {
   document.querySelector('.trash')?.classList.remove('trash-on');
+  document.querySelector('.drop-cancel')?.classList.remove('cancel-on');
   document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
 }
 
@@ -144,7 +147,7 @@ function listFor(page) {
 function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
-  if (drag.target?.trash) return; // resting on the trash: no scrolling or page turns
+  if (drag.target?.trash || drag.target?.cancel) return; // resting on the bar: no scrolling or page turns
   if (nest && (drag.kind === 'item' || drag.kind === 'note') && !drag.target?.into && Date.now() - nest.at >= NEST_MS) moveDrag(x, y);
   // Scroll up or down.
   let pageEl = null;
@@ -203,6 +206,18 @@ function moveDrag(x, y) {
   clearIndicator();
   drag.target = null;
   if (!under) return;
+  const stop = under.closest('.drop-cancel');
+  if (stop) {
+    stop.classList.add('cancel-on');
+    drag.target = { cancel: true };
+    nest = null;
+    return;
+  }
+  // Back over where it started: dropping there changes nothing.
+  if (onOwnSpot(under)) {
+    nest = null;
+    return;
+  }
   const bin = under.closest('.trash');
   if (bin) {
     bin.classList.add('trash-on');
@@ -303,7 +318,9 @@ async function endDrag(commit = true) {
   setTimeout(() => {
     ui.dragging = false;
   }, 50);
-  if (commit && d.target?.trash) {
+  if (commit && d.target?.cancel) {
+    // left as it was
+  } else if (commit && d.target?.trash) {
     await dropInTrash(d);
   } else if (commit && d.target && d.kind === 'section') {
     const res = await M.placeSection(d.id, d.target.beforeId, d.target.afterId);
@@ -338,13 +355,28 @@ async function dropInTrash(d) {
   done(rec.type === 'note' ? 'Note deleted' : 'Deleted');
 }
 
+// True when the finger is back over the thing being dragged (found by id too,
+// in case the list was redrawn mid-drag and lost its .drag-src mark).
+function onOwnSpot(under) {
+  if (under.closest('.drag-src')) return true;
+  if (!drag) return false;
+  if (drag.kind === 'step') return under.closest('.step-li')?.dataset.step === drag.stepId;
+  if (drag.kind === 'section') return under.closest('.sec[data-section-id]')?.dataset.sectionId === drag.id;
+  return under.closest('.row[data-id]')?.dataset.id === drag.id;
+}
+
 function trashSpot() {
-  let bin = document.querySelector('.trash');
-  if (!bin) {
-    bin = el('div', { class: 'trash', 'aria-hidden': 'true' }, el('span', { class: 'trash-icon' }, '🗑'), el('span', {}, 'Drop here to delete'));
-    document.body.append(bin);
+  let bar = document.querySelector('.drop-bar');
+  if (!bar) {
+    bar = el(
+      'div',
+      { class: 'drop-bar', 'aria-hidden': 'true' },
+      el('div', { class: 'drop-cancel' }, el('span', { class: 'trash-icon' }, '✕'), el('span', {}, 'Cancel')),
+      el('div', { class: 'trash' }, el('span', { class: 'trash-icon' }, '🗑'), el('span', {}, 'Delete'))
+    );
+    document.body.append(bar);
   }
-  return bin;
+  return bar;
 }
 
 export function bindDrag(root) {
