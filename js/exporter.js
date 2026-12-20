@@ -40,13 +40,13 @@ export function referenceText() {
     out.push(`## ${n.title || 'Untitled'}`);
     if ((n.tags || []).length) out.push(n.tags.map((t) => '#' + t).join(' '));
     if (n.body) out.push(n.body);
+    for (const st of n.steps || []) {
+      const t = (st.text || '').trim();
+      if (t) out.push('  '.repeat(st.level || 0) + '- ' + t.replace(/\n/g, '\n' + '  '.repeat((st.level || 0) + 1)));
+    }
     out.push('');
   };
-  const top = M.notesIn(null);
-  if (top.length) {
-    out.push('# (No section)', '');
-    top.forEach(write);
-  }
+  M.notesIn(null).forEach(write);
   for (const s of M.topSections('reference')) {
     const list = M.notesIn(s.id);
     if (!list.length) continue;

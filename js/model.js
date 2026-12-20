@@ -57,6 +57,7 @@ export function defaultSections() {
 export async function seedDefaults() {
   const n = await store.seed(defaultSections());
   await foldSubsections();
+  await flattenReference();
   return n;
 }
 
@@ -355,6 +356,16 @@ export function parseLine(page, text) {
   if (m) {
     const token = m[1];
     let rest = m[2] || '';
+    if (page === 'reference') {
+      // Reference has no sections: "@Name text" adds a sub-note to the note called Name,
+      // and makes that note first if there isn't one.
+      const hit = matchNote(token, rest);
+      if (hit) {
+        if (hit.consumed) rest = rest.slice(hit.consumed.length).replace(/^\s+/, '');
+        return { title: rest, dest: { page, noteId: hit.note.id }, label: `→ ${hit.note.title} (sub-note)`, prefixed: true };
+      }
+      return { title: rest, dest: { page, newNote: token }, label: `New note: ${token}`, prefixed: true, isNew: true };
+    }
     const found = matchSection(page, token, rest);
     const task = page !== 'reference' ? matchTask(page, token) : null;
     // "@Costco milk" adds a subtask to the task called Costco, unless a section matches better.
@@ -397,6 +408,10 @@ export function previewLabel(page, text) {
 // Turns a parsed destination into a real section id, creating sections as needed.
 // Returns { sectionId, created: [records] }.
 export function resolveDest(dest) {
+  // Reference has no sections any more, so nothing there makes one.
+  if (dest.page === 'reference' && (dest.newName !== undefined || dest.key !== undefined || dest.noteId || dest.newNote)) {
+    return { sectionId: null, created: [] };
+  }
   if (dest.sectionId !== undefined && dest.newName === undefined && dest.key === undefined) {
     return { sectionId: dest.sectionId, created: [] };
   }
@@ -454,6 +469,12 @@ async function sectionOnly(page, text) {
   if (!/^\s*@\S+\s*$/.test(text)) return null;
   const parsed = parseLine(page, text.trim());
   if (!parsed.isNew || parsed.title.trim()) return null;
+  if (page === 'reference') {
+    // "@Name" alone in Reference makes an empty note called Name.
+    const note = newNoteRec(null, parsed.dest.newNote);
+    await store.save(note, 'Add note');
+    return { note, sectionId: null };
+  }
   const { sectionId, created } = resolveDest(parsed.dest);
   await store.save(created, 'Add section');
   return { section: created[0], sectionId, newSection: created[0] };
@@ -471,6 +492,19 @@ export async function capture(page, text) {
     const title = parsed.title.trim();
     const body = lines.join('\n').replace(/^\n+|\s+$/g, '');
     if (!title && !body) return null;
+    if (parsed.dest.noteId || parsed.dest.newNote) {
+      const text = [title, body].filter(Boolean).join('\n');
+      let target = parsed.dest.noteId ? store.get(parsed.dest.noteId) : null;
+      const recs = [];
+      if (!target) {
+        target = newNoteRec(null, parsed.dest.newNote);
+        recs.push(target);
+      }
+      const step = newStep(text);
+      recs.push({ ...target, steps: [...(target.steps || []).filter((x) => (x.text || '').trim()), step] });
+      await store.save(recs, 'Add sub-note');
+      return { note: store.get(target.id), step, sectionId: null, newNote: recs.length > 1 };
+    }
     const { sectionId, created } = resolveDest(parsed.dest);
     const note = {
       id: uid('n'),
@@ -518,6 +552,22 @@ export async function setTitle(id, text) {
     if (!nt.title) return { moved: false };
     const body = nt.body ? nt.body + (cur.body ? '\n' + cur.body : '') : cur.body;
     const parsed = parseLine('reference', nt.title);
+    if (parsed.prefixed && parsed.title.trim() && (parsed.dest.noteId || parsed.dest.newNote)) {
+      // "@Name" at the start of a Reference note moves it into the note called Name.
+      const updated = { ...cur, title: parsed.title.trim(), body };
+      let target = parsed.dest.noteId && parsed.dest.noteId !== cur.id ? store.get(parsed.dest.noteId) : null;
+      const recs = [];
+      if (!target && parsed.dest.newNote) {
+        target = newNoteRec(null, parsed.dest.newNote);
+        recs.push(target);
+      }
+      if (target && !(updated.images || []).length && !(updated.tags || []).length) {
+        await store.save([...recs.filter((r) => r.id !== target.id), ...nestRecs(updated, target)], 'Edit note');
+        return { intoTask: target.title, intoId: target.id };
+      }
+      await store.save(updated, 'Edit note');
+      return { moved: false };
+    }
     if (parsed.prefixed && parsed.title.trim()) {
       const { sectionId, created } = resolveDest(parsed.dest);
       await store.save([...created, { ...cur, title: parsed.title.trim(), body, sectionId, order: topOrder('reference', sectionId, 'note') }], 'Edit note');
@@ -1017,72 +1067,42 @@ export function canNest(id, targetId) {
   return false;
 }
 
-export async function nestInto(id, targetId) {
-  if (!canNest(id, targetId)) return null;
-  const a = store.get(id);
-  const b = store.get(targetId);
+// The records that put a inside b: b with a (and a's own subtasks) added, and a gone.
+function nestRecs(a, b) {
   const extra = ((a.type === 'note' ? a.body : a.note) || '').trim();
   const text = (a.title || '').trim() + (extra ? '\n' + extra : '');
   const steps = [...(b.steps || []).filter((s) => (s.text || '').trim()), { id: uid('t'), text, level: 0, done: false }];
   for (const s of a.steps || []) if ((s.text || '').trim()) steps.push({ ...s, level: Math.min((s.level || 0) + 1, 3) });
-  await store.save([{ ...b, steps }, store.tombstone(a)], a.type === 'note' ? 'Make sub-note' : 'Make subtask');
+  return [{ ...b, steps }, store.tombstone(a)];
+}
+
+export async function nestInto(id, targetId) {
+  if (!canNest(id, targetId)) return null;
+  const a = store.get(id);
+  const b = store.get(targetId);
+  await store.save(nestRecs(a, b), a.type === 'note' ? 'Make sub-note' : 'Make subtask');
   return store.get(targetId);
 }
 
-// Reference: turn a note, or one of its sub-notes, into its own section (his ask, Dec 20).
-// Its sub-notes become notes in the new section (their own sub-notes come along one level up).
-// The new section goes just below the section the note was in.
-function stepsToNotes(sectionId, steps) {
-  const out = [];
-  let cur = null;
-  let base = 0;
-  for (const s of steps) {
-    const text = (s.text || '').trim();
-    if (!text) continue;
-    const lvl = s.level || 0;
-    if (!cur || lvl <= base) {
-      const [title, ...rest] = text.split('\n');
-      cur = { id: uid('n'), type: 'note', page: 'reference', sectionId, title: title.trim(), body: rest.join('\n').trim(), tags: [], images: [], steps: [], order: out.length + 1 };
-      base = lvl;
-      out.push(cur);
-    } else {
-      cur.steps.push({ ...s, id: uid('t'), level: Math.max(0, Math.min(lvl - base - 1, 3)) });
-    }
-  }
-  return out;
-}
-
-function newSectionBelow(name, belowId) {
-  const sibs = topSections('reference');
-  const k = belowId ? sibs.findIndex((s) => s.id === belowId) : -1;
-  const sec = { id: uid('s'), type: 'section', page: 'reference', name: name.trim().slice(0, 80), parentId: null };
-  const ordered = [...sibs.slice(0, k + 1), sec, ...sibs.slice(k + 1)];
-  return { sec, recs: ordered.map((s, i) => ({ ...s, order: i + 1 })).filter((s, i) => s === sec || ordered[i].order !== i + 1) };
-}
-
-export function canMakeSection(id, stepId = null) {
+// Reference has no sections (his call, Dec 20): every item is a top-level note, and
+// sub-notes sit inside. A sub-note can be pulled back out to be a note of its own.
+// Its own sub-notes come along one level up. It goes just below the note it came from.
+export function canMakeNote(id, stepId) {
   const n = store.get(id);
   if (!n || n.type !== 'note' || n.page !== 'reference') return false;
-  if (!stepId) return !!(n.title || '').trim();
   return (n.steps || []).some((s) => s.id === stepId && (s.text || '').trim());
 }
 
-export async function noteToSection(id) {
-  if (!canMakeSection(id)) return null;
-  const n = store.get(id);
-  const { sec, recs } = newSectionBelow(n.title, effectiveNoteSection(n));
-  const notes = stepsToNotes(sec.id, n.steps || []);
-  // A note with more to it than a name (text, tags, pictures, a star) stays, as the first note.
-  const keep = (n.body || '').trim() || (n.tags || []).length || (n.images || []).length || n.starred;
-  const out = [...recs, ...notes];
-  if (keep) out.push({ ...n, sectionId: sec.id, steps: [], order: 0 });
-  else out.push(store.tombstone(n));
-  await store.save(out, 'Make section');
-  return sec;
+function orderAfter(note) {
+  const list = notesIn(effectiveNoteSection(note));
+  const k = list.findIndex((x) => x.id === note.id);
+  const next = k >= 0 ? list[k + 1] : null;
+  const o = note.order ?? 0;
+  return next ? (o + (next.order ?? 0)) / 2 : o + 1;
 }
 
-export async function stepToSection(id, stepId) {
-  if (!canMakeSection(id, stepId)) return null;
+export async function stepToNote(id, stepId) {
+  if (!canMakeNote(id, stepId)) return null;
   const n = store.get(id);
   const steps = n.steps || [];
   const k = steps.findIndex((s) => s.id === stepId);
@@ -1090,15 +1110,88 @@ export async function stepToSection(id, stepId) {
   let end = k + 1;
   while (end < steps.length && (steps[end].level || 0) > lvl) end++;
   const [title, ...rest] = steps[k].text.trim().split('\n');
-  const { sec, recs } = newSectionBelow(title, effectiveNoteSection(n));
-  const body = rest.join('\n').trim();
-  const kids = steps.slice(k + 1, end).map((s) => ({ ...s, level: (s.level || 0) - lvl - 1 }));
-  const notes = stepsToNotes(sec.id, kids);
-  // Text under the sub-note's first line stays, as a note with the same name.
-  if (body) notes.unshift({ id: uid('n'), type: 'note', page: 'reference', sectionId: sec.id, title: title.trim(), body, tags: [], images: [], steps: [], order: 0 });
-  const left = [...steps.slice(0, k), ...steps.slice(end)];
-  await store.save([...recs, ...notes, { ...n, steps: left }], 'Make section');
-  return sec;
+  const kids = steps
+    .slice(k + 1, end)
+    .filter((s) => (s.text || '').trim())
+    .map((s) => ({ ...s, level: Math.max(0, (s.level || 0) - lvl - 1) }));
+  const note = { id: uid('n'), type: 'note', page: 'reference', sectionId: effectiveNoteSection(n), title: title.trim(), body: rest.join('\n').trim(), tags: [], images: [], steps: kids, order: orderAfter(n) };
+  await store.save([note, { ...n, steps: [...steps.slice(0, k), ...steps.slice(end)] }], 'Make note');
+  return note;
+}
+
+// Turns any Reference sections into top-level notes: the section's name becomes the note,
+// and the notes in it become its sub-notes (their own sub-notes one level in). A note with
+// more to it (pictures, tags, a star) can't be a sub-note, so it stays a note, just below.
+// Runs at start-up and every minute, so sections made on an older copy of the app get
+// turned too. Ids are fixed, so two devices doing it at once make the same records.
+const keepsAsNote = (n) => (n.images || []).length || (n.tags || []).length || n.starred;
+
+export async function flattenReference() {
+  const secs = store.all('section').filter((s) => s.page === 'reference');
+  if (!secs.length) return 0;
+  const out = new Map();
+  const put = (rec) => out.set(rec.id, rec);
+  const secIds = new Set(secs.map((s) => s.id));
+  const loose = store.all('note').filter((n) => !secIds.has(n.sectionId) && !effectiveNoteSection(n));
+  let order = Math.max(0, ...loose.map((n) => n.order ?? 0));
+  const tops = secs.filter((s) => !s.parentId || !secIds.has(s.parentId)).sort(byOrder);
+  const kidsOf = (id) => secs.filter((s) => s.parentId === id).sort(byOrder);
+  for (const sec of tops) {
+    // Any leftover subsections are taken in with their parent.
+    const group = [sec, ...kidsOf(sec.id)];
+    const inSec = group.flatMap((g) => store.all('note').filter((n) => n.sectionId === g.id).sort(byOrder));
+    if (!inSec.length && sec.rev === '0' && group.length === 1) {
+      put(store.tombstone(sec));
+      continue;
+    }
+    const noteId = 'r-' + sec.id;
+    const existing = store.get(noteId);
+    order += 1;
+    const note = existing || { id: noteId, type: 'note', page: 'reference', sectionId: null, title: sec.name.replace(/^@/, '').trim() || 'Untitled', body: '', tags: [], images: [], steps: [], order };
+    const steps = [...(note.steps || [])];
+    let after = note.order ?? order;
+    for (const n of inSec) {
+      if (keepsAsNote(n)) {
+        after += 0.001;
+        put({ ...n, sectionId: null, order: after });
+        continue;
+      }
+      const sid = 'r-' + n.id;
+      if (!steps.some((st) => st.id === sid)) {
+        const text = (n.title || '').trim() + ((n.body || '').trim() ? '\n' + n.body.trim() : '');
+        if (text.trim()) steps.push({ id: sid, text: text.trim(), level: 0, done: false });
+        for (const st of n.steps || []) {
+          if ((st.text || '').trim()) steps.push({ ...st, id: sid + '-' + st.id, level: Math.min((st.level || 0) + 1, 3) });
+        }
+      }
+      put(store.tombstone(n));
+    }
+    put({ ...note, sectionId: null, steps });
+    for (const g of group) put(store.tombstone(g));
+  }
+  await store.save([...out.values()]);
+  return secs.length;
+}
+
+// "@Name" in Reference: the top-level note called Name (or that starts with it).
+export function matchNote(token, rest = '') {
+  const tok = norm(token);
+  if (!tok) return null;
+  const cands = notesIn(null).filter((n) => norm(n.title || '').startsWith(tok));
+  if (!cands.length) return null;
+  cands.sort((a, b) => (norm(a.title) === tok ? 0 : 1) - (norm(b.title) === tok ? 0 : 1) || byOrder(a, b));
+  // Prefer a note whose full (multi-word) name matches more of the text.
+  const restL = rest.toLowerCase();
+  let best = cands[0];
+  let consumed = '';
+  for (const n of cands) {
+    const extra = norm(n.title).slice(tok.length);
+    if (extra.startsWith(' ') && (restL + ' ').startsWith(extra.trim() + ' ') && extra.trim().length > consumed.length) {
+      best = n;
+      consumed = extra.trim();
+    }
+  }
+  return { note: best, consumed };
 }
 
 export function newStep(text = '', level = 0) {
