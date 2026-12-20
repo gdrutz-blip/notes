@@ -359,6 +359,29 @@ function cursorAt(shownEl, value, e) {
 // open the next line, Shift+Enter adds a line (extra lines go into the task's note or the
 // note's body). Backspace in an emptied line deletes the task or note (Undo brings it back).
 // Prefixes work here too ("e milk" moves it to Errands, "A >> B" adds a follow-up).
+// Phones: putting the keyboard away (Android's back button) hides it without leaving the
+// text box, which left an edit box sitting on the list. Save and close the edit then.
+let kbWatch = null;
+export function watchKeyboard() {
+  const vv = globalThis.visualViewport;
+  if (!vv || kbWatch) return;
+  kbWatch = { full: vv.height, up: false };
+  vv.addEventListener('resize', () => {
+    const h = vv.height;
+    const typing = document.activeElement?.matches?.('input, textarea, [contenteditable="true"]');
+    if (!ui.inlineEdit) {
+      if (!typing) kbWatch.full = h;
+      kbWatch.up = false;
+      return;
+    }
+    if (h < kbWatch.full - 120) kbWatch.up = true;
+    else if (kbWatch.up && h >= kbWatch.full - 60) {
+      kbWatch.up = false;
+      ui.inlineEdit.finish(true);
+    }
+  });
+}
+
 export function startInlineEdit(row, rec, clickEv = null) {
   if (ui.inlineEdit) {
     if (ui.inlineEdit.id === rec.id) return;
@@ -371,6 +394,12 @@ export function startInlineEdit(row, rec, clickEv = null) {
   const pos = cursorAt(titleEl, ta.value, clickEv);
   titleEl.replaceWith(ta);
   row.classList.add('editing');
+  // Back from Tickler: the highlight has done its job once the row is touched.
+  if (rec.resurfaced) {
+    row.classList.remove('resurfaced');
+    M.clearResurfaced(rec.id);
+  }
+  watchKeyboard();
   let finished = false;
   const finish = async (save, next = null) => {
     if (finished) return;
@@ -383,7 +412,6 @@ export function startInlineEdit(row, rec, clickEv = null) {
     row.classList.remove('editing');
     let id = rec.id;
     if (save && v && v !== rec.title && store.get(rec.id)) {
-      if (rec.resurfaced) await M.clearResurfaced(rec.id);
       const res = await M.setTitle(rec.id, v);
       if (res?.intoTask) {
         done(`Moved into ${res.intoTask} as a ${rec.type === 'note' ? 'sub-note' : 'subtask'}`);
@@ -645,6 +673,7 @@ export function startStepEdit(stepEl, itemId, stepId, clickEv = null) {
 }
 
 export function bindListEvents(root) {
+  watchKeyboard();
   root.addEventListener('click', async (e) => {
     const target = e.target;
     if (target.closest('a')) return; // links open in a new tab, nothing else
