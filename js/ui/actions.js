@@ -77,6 +77,8 @@ function destinations(rec) {
   for (const page of PAGES) {
     list.push({ heading: PAGE_NAMES[page] });
     list.push({ label: TOP_NAMES[page], onClick: () => move(rec.id, { page, sectionId: null }) });
+    // Reference has no sections (Dec 20): a note goes in as a note of its own.
+    if (page === 'reference') continue;
     for (const s of M.topSections(page)) {
       list.push({ label: s.name, hint: countHint(s), onClick: () => move(rec.id, { page, sectionId: s.id }) });
       for (const sub of M.subsections(s.id)) {
@@ -159,22 +161,27 @@ function noteMenu(anchor, rec) {
   openMenu(anchor, [
     { label: 'Move to top', onClick: () => toTop(rec) },
     { label: 'Move to', sub: () => destinations(rec) },
+    ...(subNotes(rec).length ? [{ label: 'Move a sub-note to top level', sub: () => subNotes(rec) }] : []),
     { label: rec.starred ? 'Unstar (remove from Focus)' : 'Star (add to Focus)', onClick: () => star(rec.id) },
     { label: 'Add to Google Calendar', onClick: () => addToCalendar(rec) },
-    { label: 'Make it a section', onClick: () => makeSection(rec.id) },
     { label: 'Delete', danger: true, onClick: async () => { await M.deleteRecords([rec.id]); done('Note deleted'); } },
   ]);
 }
 
-// A Reference note, or one of its sub-notes, becomes its own section (his ask, Dec 20).
-export async function makeSection(id, stepId = null) {
-  const sec = stepId ? await M.stepToSection(id, stepId) : await M.noteToSection(id);
-  if (!sec) return null;
-  ui.open[sec.id] = true;
-  persist();
-  done(`${sec.name} is now a section`);
-  flashSection(sec.id);
-  return sec;
+// The note's sub-notes, each one a choice that pulls it out to the top level.
+function subNotes(rec) {
+  return (rec.steps || [])
+    .filter((s) => M.canMakeNote(rec.id, s.id))
+    .map((s) => ({ label: '\u00a0\u00a0'.repeat(s.level || 0) + s.text.trim().split('\n')[0].slice(0, 60), onClick: () => makeNote(rec.id, s.id) }));
+}
+
+// A Reference sub-note pulled out to be a note of its own (his ask, Dec 20).
+export async function makeNote(id, stepId) {
+  const note = await M.stepToNote(id, stepId);
+  if (!note) return null;
+  done(`${note.title} is now its own note`);
+  landed(null, note.id);
+  return note;
 }
 
 export async function star(id) {

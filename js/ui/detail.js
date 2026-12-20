@@ -128,7 +128,7 @@ function titleEditor(rec, hlq) {
       if (v && v !== r.title) {
         const res = await M.setTitle(rec.id, v);
         if (res?.intoTask) {
-          done(`Moved into ${res.intoTask} as a subtask`);
+          done(`Moved into ${res.intoTask} as a ${rec.type === 'note' ? 'sub-note' : 'subtask'}`);
           return openPanel(res.intoId);
         }
         if (res?.moved) {

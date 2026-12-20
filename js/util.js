@@ -126,7 +126,7 @@ export function el(tag, attrs = {}, ...children) {
 export const PAGES = ['personal', 'teaching', 'reference'];
 export const PAGE_NAMES = { personal: 'Personal', teaching: 'Teaching', reference: 'Reference' };
 // The group at the top of each page for things without a section.
-export const TOP_NAMES = { personal: 'To Do', teaching: 'To Do', reference: 'No section' };
+export const TOP_NAMES = { personal: 'To Do', teaching: 'To Do', reference: 'Notes' };
 export const topLabel = (page) => `${TOP_NAMES[page]} (${PAGE_NAMES[page]})`;
 
 export function isTyping(target) {

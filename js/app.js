@@ -12,7 +12,7 @@ import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } 
 import { bindDrag, cancelDrag } from './ui/drag.js';
 import { navKey, reapplySel, letGo, bindKeys } from './ui/keys.js';
 
-export const APP_VERSION = '1.2.8';
+export const APP_VERSION = '1.2.9';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -67,7 +67,7 @@ function captureBar(page) {
   const update = () => {
     const label = M.previewLabel(page, input.value);
     pill.textContent = label;
-    pill.classList.toggle('new', label.startsWith('New section'));
+    pill.classList.toggle('new', label.startsWith('New section') || label.startsWith('New note'));
     pill.hidden = !label;
     if (isRef) {
       input.style.height = 'auto';
@@ -91,7 +91,8 @@ function captureBar(page) {
       return;
     }
     const rec = res.item || res.note;
-    done(isRef ? 'Note added' : 'Added');
+    if (res.step && res.note && ui.collapsed.delete(res.note.id)) persist();
+    done(res.step && res.note ? `Added to ${res.note.title}` : isRef ? 'Note added' : 'Added');
     landed(res.sectionId, rec.id);
     if (res.item) offerContact(page, res.item);
     // Ctrl+Enter (Cmd+Enter): the next line is a sub-note / subtask of this one (his ask, Dec 19).
@@ -375,11 +376,12 @@ export async function boot() {
   sync.start();
   // Tickler dates are checked whenever the app comes back into view, and each minute.
   // Subsections that arrive from another device get folded into tasks too.
-  const tick = () => M.processTickler().then(() => M.foldSubsections());
+  const tick = () => M.processTickler().then(() => M.foldSubsections()).then(() => M.flattenReference());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') tick();
   });
   setInterval(tick, 60000);
+  setTimeout(tick, 4000); // after the first sync has had a moment
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

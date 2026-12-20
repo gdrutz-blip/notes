@@ -384,7 +384,7 @@ export function startInlineEdit(row, rec, clickEv = null) {
       if (rec.resurfaced) await M.clearResurfaced(rec.id);
       const res = await M.setTitle(rec.id, v);
       if (res?.intoTask) {
-        done(`Moved into ${res.intoTask} as a subtask`);
+        done(`Moved into ${res.intoTask} as a ${rec.type === 'note' ? 'sub-note' : 'subtask'}`);
         id = null;
       } else if (res?.moved) {
         const s = res.sectionId && store.get(res.sectionId);
