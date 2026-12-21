@@ -211,9 +211,6 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
   position: relative; display: flex; align-items: flex-start; gap: 8px;
   padding: 7px 0 7px 6px; border-radius: 8px; outline: none;
 }
-/* A row's + and ⋯ sit right next to each other at the right edge, the same as on a
-   section heading, so every + and every ⋯ on the page is in one column (his ask, Dec 20). */
-.row > .item-add + .more { margin-left: -8px; }
 .row:hover { background: var(--surface-2); }
 .row.flash, .sec.flash > .sec-head { animation: flash 2.4s ease-out; }
 @keyframes flash { 0%, 30% { background: var(--flash); } 100% { background: transparent; } }
@@ -271,8 +268,8 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 }
 .item-add:hover, .item-add:focus-visible { background: var(--surface-2); color: var(--accent); }
 @media (hover: hover) and (pointer: fine) {
-  .row .more, .row .item-add { visibility: hidden; }
-  .row:hover .more, .row:focus-within .more, .sec-head:hover .more,
+  .row .item-add { visibility: hidden; }
+  .sec-head:hover .more, .sec-head:focus-within .more,
   .row:hover .item-add, .row:focus-within .item-add { visibility: visible; }
   .sec-head .more { visibility: hidden; }
 }
@@ -580,8 +577,6 @@ body.dragging .drop-bar { display: flex; }
   flex: none; min-width: 30px; height: 28px; border-radius: 6px; color: var(--muted); font-size: 20px; line-height: 1; font-weight: 400;
 }
 .sec-add:hover, .sec-add:focus-visible { background: var(--surface-2); color: var(--accent); }
-/* To Do has no ⋯ menu: an empty slot the same width keeps its + in line with the others (his ask, Dec 20). */
-.sec-gap { flex: none; width: 30px; min-width: 30px; height: 28px; }
 .row.new-row { padding-left: 34px; }
 .row.new-row.note { padding-left: 32px; }
 .row.new-row:hover { background: transparent; }

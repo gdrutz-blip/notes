@@ -372,8 +372,11 @@ function stepsEditor(rec, hlq) {
         icon('wait'),
         s.waitingOn ? ` ${s.waitingOn}${s.waitingDate ? ' · ' + fmtDate(s.waitingDate) : ''}` : null
       );
+      // Keeps the step's text box open while the button is pressed.
+      wbtn.addEventListener('mousedown', (e) => e.preventDefault());
       wbtn.addEventListener('click', () => waitingDialog(s));
-      row.append(wbtn);
+      // Only on a step that's waiting on someone, or the one being edited.
+      if (s.waitingOn || active === s.id) row.append(wbtn);
       wrap.append(row);
     });
     wrap.append(
