@@ -1,7 +1,7 @@
 // Draws the three pages and the Focus strip.
 import * as store from '../store.js';
 import * as M from '../model.js';
-import { el, richText, fmtDate, todayStr, PAGE_NAMES, TOP_NAMES } from '../util.js';
+import { el, icon, richText, fmtDate, todayStr, PAGE_NAMES, TOP_NAMES } from '../util.js';
 import { autoGrow } from './text.js';
 import { ui, isOpen, toggleOpen, render, renderSync, persist } from './state.js';
 import { itemMenu, sectionMenu, openDetail, complete, newSection, clearDone, done, landed, star } from './actions.js';
@@ -17,8 +17,8 @@ function phoneLinks(it) {
   return el(
     'span',
     { class: 'quick' },
-    el('a', { class: 'q-btn', href: `tel:${num}`, title: `Call ${c.name}`, 'aria-label': `Call ${c.name}` }, '📞'),
-    el('a', { class: 'q-btn', href: `sms:${num}`, title: `Text ${c.name}`, 'aria-label': `Text ${c.name}` }, '💬')
+    el('a', { class: 'q-btn', href: `tel:${num}`, title: `Call ${c.name}`, 'aria-label': `Call ${c.name}` }, icon('phone')),
+    el('a', { class: 'q-btn', href: `sms:${num}`, title: `Text ${c.name}`, 'aria-label': `Text ${c.name}` }, icon('text'))
   );
 }
 
@@ -30,7 +30,7 @@ export function itemRow(it, opts = {}) {
   const hasOpenSteps = total > 0 && nDone < total;
   const classes = ['row', 'item'];
   if (it.done) classes.push('is-done');
-  if (it.resurfaced) classes.push('resurfaced');
+  if (it.resurfaced && !opts.today) classes.push('resurfaced');
   if (ui.flash.has(it.id)) classes.push('flash');
   const row = el('div', { class: classes.join(' '), dataset: { id: it.id, kind: 'item', page: it.page }, tabindex: '-1' });
   const cb = el('input', { type: 'checkbox', class: 'cb', 'aria-label': it.done ? 'Restore' : 'Mark done' });
@@ -38,27 +38,29 @@ export function itemRow(it, opts = {}) {
   row.append(cb);
   const meta = el('div', { class: 'row-meta' });
   if (opts.pageLabel) meta.append(el('span', { class: 'tag page-tag' }, PAGE_NAMES[it.page]));
-  if (it.resurfaced && !it.done) meta.append(el('span', { class: 'tag back-tag' }, 'Back from Tickler'));
+  if (opts.today && it.sectionId && store.get(it.sectionId)) meta.append(el('span', { class: 'muted' }, M.sectionLabel(store.get(it.sectionId))));
+  if ((it.resurfaced || (opts.today && it.backOn === t)) && !it.done) meta.append(el('span', { class: 'tag back-tag' }, 'Back from Tickler'));
   if (it.done) meta.append(el('span', { class: 'muted' }, `Done ${fmtDate(localDate(it.doneAt), t)}`));
   if (opts.tickler) meta.append(el('span', { class: 'date-label' }, `Shows ${fmtDate(it.showOn, t)}`));
   if ((opts.tickler || it.done) && it.sectionId && store.get(it.sectionId)) meta.append(el('span', { class: 'muted' }, M.sectionLabel(store.get(it.sectionId))));
   if (it.due) meta.append(el('span', { class: 'date-label' + (it.due <= t && !it.done ? ' due' : '') }, fmtDate(it.due, t)));
-  if (hasOpenSteps) {
+  if (hasOpenSteps && !opts.today) {
     const open = !ui.collapsed.has(it.id);
-    meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide subtasks' : 'Show subtasks' }, open ? '▾' : '▸'));
+    meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide subtasks' : 'Show subtasks' }, icon('chevron')));
   }
   const waiting = (it.steps || []).filter((s) => s.waitingOn && !s.done);
-  if (waiting.length) meta.append(el('span', { class: 'muted' }, `⏳ ${waiting.map((s) => s.waitingOn).join(', ')}`));
-  if ((it.images || []).length) meta.append(el('span', { class: 'muted' }, `🖼 ${it.images.length}`));
-  if (it.starred && !opts.pageLabel) meta.append(el('span', { class: 'star-on', title: 'In Focus' }, '★'));
+  if (waiting.length) meta.append(el('span', { class: 'muted' }, icon('wait'), ` ${waiting.map((s) => s.waitingOn).join(', ')}`));
+  if ((it.images || []).length) meta.append(el('span', { class: 'muted' }, icon('image'), ` ${it.images.length}`));
+  if (it.starred && !opts.pageLabel) meta.append(el('span', { class: 'star-on', title: 'In Focus' }, icon('star')));
   const pl = !it.done && phoneLinks(it);
   if (pl) meta.append(pl);
   const main = el('div', { class: 'row-main' }, el('div', { class: 'row-title', html: richText(it.title) }));
   if (meta.childNodes.length) main.append(meta);
   row.append(main);
-  if (!it.done) row.append(el('button', { class: 'item-add', 'aria-label': 'Add a subtask', title: 'Add a subtask' }, '+'));
-  row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, '⋯'));
+  if (!it.done && !opts.today) row.append(el('button', { class: 'item-add', 'aria-label': 'Add a subtask', title: 'Add a subtask' }, icon('plus')));
+  row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, icon('more')));
   const frag = [row];
+  if (opts.today) return frag; // the Today strip shows one line each; the rest is in its section
   if (hasOpenSteps && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
   // Follow-ups show under the task, so he can see what comes next (his ask, Dec 19).
   // They become tasks of their own when this one is ticked off.
@@ -72,7 +74,7 @@ function followUpsInline(it) {
     const p = M.parseLine(it.page, line);
     const r = el('div', { class: 'fu-li' }, el('span', { class: 'fu-arrow', 'aria-hidden': 'true' }, '↳'), el('span', { class: 'fu-t', html: richText('Then: ' + (p.title || line)) }));
     if (p.prefixed && p.label) r.append(el('span', { class: 'muted fu-dest' }, p.label.replace(/^New section: /, '→ ')));
-    r.append(el('button', { class: 'fu-x', dataset: { idx: String(i) }, 'aria-label': 'Remove follow-up', title: 'Remove follow-up' }, '✕'));
+    r.append(el('button', { class: 'fu-x', dataset: { idx: String(i) }, 'aria-label': 'Remove follow-up', title: 'Remove follow-up' }, icon('close')));
     box.append(r);
   }
   return box;
@@ -99,7 +101,7 @@ function stepsInline(it) {
       r.append(cb);
     }
     r.append(el('span', { class: 'step-t', html: richText(s.text || ' ') }));
-    if (s.waitingOn) r.append(el('span', { class: 'muted wait-chip' }, `⏳ ${s.waitingOn}${s.waitingDate ? ' · ' + fmtDate(s.waitingDate) : ''}`));
+    if (s.waitingOn) r.append(el('span', { class: 'muted wait-chip' }, icon('wait'), ` ${s.waitingOn}${s.waitingDate ? ' · ' + fmtDate(s.waitingDate) : ''}`));
     box.append(r);
   }
   return box;
@@ -115,17 +117,17 @@ export function noteRow(n, opts = {}) {
   if (opts.pageLabel) meta.append(el('span', { class: 'tag page-tag' }, 'Reference'));
   if (first) meta.append(el('span', { class: 'preview', html: richText(first.replace(/^\s*(- |\[(?: |x|X)?\] )/, '')) }));
   for (const t of n.tags || []) meta.append(el('span', { class: 'tag' }, '#' + t));
-  if ((n.images || []).length) meta.append(el('span', { class: 'muted' }, `🖼 ${n.images.length}`));
-  if (n.starred && !opts.pageLabel) meta.append(el('span', { class: 'star-on' }, '★'));
+  if ((n.images || []).length) meta.append(el('span', { class: 'muted' }, icon('image'), ` ${n.images.length}`));
+  if (n.starred && !opts.pageLabel) meta.append(el('span', { class: 'star-on' }, icon('star')));
   const { total } = M.stepCounts(n);
   const open = total > 0 && !ui.collapsed.has(n.id);
-  if (total) meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide sub-notes' : 'Show sub-notes' }, open ? '▾' : '▸'));
+  if (total) meta.append(el('button', { class: 'proj-toggle', 'aria-expanded': String(open), title: open ? 'Hide sub-notes' : 'Show sub-notes' }, icon('chevron')));
   if (meta.childNodes.length) main.append(meta);
   row.append(
     el('span', { class: 'note-icon', 'aria-hidden': 'true' }, '▤'),
     main,
-    el('button', { class: 'item-add', 'aria-label': 'Add a sub-note', title: 'Add a sub-note' }, '+'),
-    el('button', { class: 'more', 'aria-label': 'Note menu', title: 'More' }, '⋯')
+    el('button', { class: 'item-add', 'aria-label': 'Add a sub-note', title: 'Add a sub-note' }, icon('plus')),
+    el('button', { class: 'more', 'aria-label': 'Note menu', title: 'More' }, icon('more'))
   );
   return open ? [row, stepsInline(n)] : [row];
 }
@@ -148,12 +150,12 @@ function sectionBlock(s, t) {
     el(
       'button',
       { class: 'sec-toggle', 'aria-expanded': String(open) },
-      el('span', { class: 'caret' }, open ? '▾' : '▸'),
+      el('span', { class: 'caret' }, icon('chevron')),
       el('span', { class: 'sec-name' }, s.name),
-      count ? el('span', { class: 'sec-count' }, `, ${count}`) : el('span', { class: 'sec-count drop-hint' }, ' (empty, drop here)')
+      count ? el('span', { class: 'sec-count' }, String(count)) : el('span', { class: 'sec-count drop-hint' }, ' (empty, drop here)')
     ),
     addBtn(s.name),
-    el('button', { class: 'more sec-more', 'aria-label': `${s.name} menu`, title: 'Section menu' }, '⋯')
+    el('button', { class: 'more sec-more', 'aria-label': `${s.name} menu`, title: 'Section menu' }, icon('more'))
   );
   block.append(head);
   if (open) {
@@ -168,7 +170,7 @@ function sectionBlock(s, t) {
 
 // The + on a section heading: adds a new line at the top of that section.
 function addBtn(name) {
-  return el('button', { class: 'sec-add', 'aria-label': `Add to ${name}`, title: `Add to ${name}` }, '+');
+  return el('button', { class: 'sec-add', 'aria-label': `Add to ${name}`, title: `Add to ${name}` }, icon('plus'));
 }
 
 function virtualBlock(id, title, count, rows, extra = null) {
@@ -181,9 +183,9 @@ function virtualBlock(id, title, count, rows, extra = null) {
       el(
         'button',
         { class: 'sec-toggle', 'aria-expanded': String(open), dataset: { block: id } },
-        el('span', { class: 'caret' }, open ? '▾' : '▸'),
+        el('span', { class: 'caret' }, icon('chevron')),
         el('span', { class: 'sec-name' }, title),
-        el('span', { class: 'sec-count' }, `, ${count}`)
+        el('span', { class: 'sec-count' }, String(count))
       )
     )
   );
@@ -215,9 +217,9 @@ function topBlock(page, t) {
       el(
         'button',
         { class: 'sec-toggle', 'aria-expanded': String(open), dataset: { block: key } },
-        el('span', { class: 'caret' }, open ? '▾' : '▸'),
+        el('span', { class: 'caret' }, icon('chevron')),
         el('span', { class: 'sec-name' }, TOP_NAMES[page]),
-        count ? el('span', { class: 'sec-count' }, `, ${count}`) : null
+        count ? el('span', { class: 'sec-count' }, String(count)) : null
       ),
       addBtn(TOP_NAMES[page]),
       // Holds the place of the ⋯ menu other headings have, so every + lines up.
@@ -254,6 +256,25 @@ export function renderPage(page, listEl) {
   listEl.scrollTop = scroll;
 }
 
+// Today: due, overdue and just back from Tickler, gathered from every section, so nothing
+// waits unseen in a closed one. It's gone when there's nothing in it, and never notifies.
+export function renderToday(box) {
+  const list = M.todayList();
+  box.innerHTML = '';
+  box.hidden = !list.length;
+  if (!list.length) return;
+  const open = !ui.todayClosed;
+  const head = el(
+    'button',
+    { class: 'today-head', 'aria-expanded': String(open) },
+    el('span', { class: 'caret' }, icon('chevron')),
+    el('span', { class: 'today-title' }, 'Today'),
+    el('span', { class: 'sec-count' }, String(list.length))
+  );
+  box.append(head);
+  if (open) box.append(el('div', { class: 'focus-rows' }, ...list.flatMap((i) => itemRow(i, { pageLabel: true, today: true }))));
+}
+
 export function renderFocus(box) {
   const list = M.focusList();
   box.innerHTML = '';
@@ -263,7 +284,7 @@ export function renderFocus(box) {
   const head = el(
     'div',
     { class: 'focus-head' },
-    el('span', { class: 'focus-title' }, `★ Focus, ${list.length}`),
+    el('span', { class: 'focus-title' }, icon('star'), 'Focus', el('span', { class: 'sec-count' }, String(list.length))),
     el(
       'label',
       { class: 'focus-only-toggle' },
@@ -735,8 +756,16 @@ export function bindListEvents(root) {
       render();
       return;
     }
+    if (target.closest('.today-head')) {
+      ui.todayClosed = !ui.todayClosed;
+      persist();
+      render();
+      return;
+    }
     if (target.closest('.item-add') && id) {
       e.stopPropagation();
+      // In Focus the task's own section may be closed, so its details are the place to add.
+      if (row.closest('.focus-strip')) return openDetail(id);
       openNewStep(id);
       return;
     }
