@@ -4,7 +4,7 @@ import * as M from '../model.js';
 import { el, icon, richText, fmtDate, todayStr, PAGE_NAMES, TOP_NAMES } from '../util.js';
 import { autoGrow } from './text.js';
 import { ui, isOpen, toggleOpen, render, renderSync, persist } from './state.js';
-import { itemMenu, sectionMenu, openDetail, complete, newSection, clearDone, done, landed, star } from './actions.js';
+import { sectionMenu, openDetail, complete, newSection, clearDone, done, landed, star } from './actions.js';
 
 // ---------- rows ----------
 
@@ -58,7 +58,6 @@ export function itemRow(it, opts = {}) {
   if (meta.childNodes.length) main.append(meta);
   row.append(main);
   if (!it.done && !opts.today) row.append(el('button', { class: 'item-add', 'aria-label': 'Add a subtask', title: 'Add a subtask' }, icon('plus')));
-  row.append(el('button', { class: 'more', 'aria-label': 'Item menu', title: 'More' }, icon('more')));
   const frag = [row];
   if (opts.today) return frag; // the Today strip shows one line each; the rest is in its section
   if (hasOpenSteps && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
@@ -126,8 +125,7 @@ export function noteRow(n, opts = {}) {
   row.append(
     el('span', { class: 'note-icon', 'aria-hidden': 'true' }, '▤'),
     main,
-    el('button', { class: 'item-add', 'aria-label': 'Add a sub-note', title: 'Add a sub-note' }, icon('plus')),
-    el('button', { class: 'more', 'aria-label': 'Note menu', title: 'More' }, icon('more'))
+    el('button', { class: 'item-add', 'aria-label': 'Add a sub-note', title: 'Add a sub-note' }, icon('plus'))
   );
   return open ? [row, stepsInline(n)] : [row];
 }
@@ -154,8 +152,9 @@ function sectionBlock(s, t) {
       el('span', { class: 'sec-name' }, s.name),
       count ? el('span', { class: 'sec-count' }, String(count)) : el('span', { class: 'sec-count drop-hint' }, ' (empty, drop here)')
     ),
-    addBtn(s.name),
-    el('button', { class: 'more sec-more', 'aria-label': `${s.name} menu`, title: 'Section menu' }, icon('more'))
+    // + comes last, so every + on the page sits in one column at the right edge.
+    el('button', { class: 'more sec-more', 'aria-label': `${s.name} menu`, title: 'Section menu' }, icon('more')),
+    addBtn(s.name)
   );
   block.append(head);
   if (open) {
@@ -221,9 +220,7 @@ function topBlock(page, t) {
         el('span', { class: 'sec-name' }, TOP_NAMES[page]),
         count ? el('span', { class: 'sec-count' }, String(count)) : null
       ),
-      addBtn(TOP_NAMES[page]),
-      // Holds the place of the ⋯ menu other headings have, so every + lines up.
-      el('span', { class: 'sec-gap', 'aria-hidden': 'true' })
+      addBtn(TOP_NAMES[page])
     )
   );
   if (open) {
@@ -767,12 +764,6 @@ export function bindListEvents(root) {
       // In Focus the task's own section may be closed, so its details are the place to add.
       if (row.closest('.focus-strip')) return openDetail(id);
       openNewStep(id);
-      return;
-    }
-    if (target.closest('.more') && row) {
-      e.stopPropagation();
-      const rec = store.get(id);
-      if (rec) itemMenu(target.closest('.more'), rec);
       return;
     }
     if (target.closest('.sec-more')) {
