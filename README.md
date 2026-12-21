@@ -8,6 +8,10 @@ Live site (once GitHub Pages is on): https://gdrutz-blip.github.io/notes/
 
 Open the site, tap ☰ → **Settings, sync and export** → **Add sample items**. Everything starting with "Sample" can be removed again with **Remove sample items**. Nothing leaves the device until you sign in to sync.
 
+## Today
+
+A strip above the pages gathers what's due, overdue or back from Tickler today, from every section. It hides when it's empty, folds with a tap on its heading, and never sends notifications. Starred items stay in Focus instead.
+
 ## Turn on sync (one time per device)
 
 Open the app → ☰ → **Settings, sync and export** → type the **same email and password you use for the day planner** → **Sign in**.

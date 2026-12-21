@@ -82,11 +82,47 @@ export function richText(text, highlight = '') {
   return out;
 }
 
+// The words of a search. A plural also finds the singular ("filters" finds "filter").
+export function searchWords(q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return [...new Set(words)].map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+}
+
+// Marks every word of the search, on the plain text, so it never cuts into an escaped "&amp;".
 function hl(text, q) {
-  const esc = escapeHtml(text);
-  if (!q) return esc;
-  const re = new RegExp(escapeRegExp(escapeHtml(q)), 'gi');
-  return esc.replace(re, (m) => `<mark>${m}</mark>`);
+  const words = searchWords(q);
+  if (!words.length) return escapeHtml(text);
+  words.sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(${words.map(escapeRegExp).join('|')})`, 'gi');
+  return String(text)
+    .split(re)
+    .map((part, i) => (i % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)))
+    .join('');
+}
+
+// Line icons, drawn in the text colour, so they look the same on every device.
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  more: '<g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></g>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  star: '<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  wait: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17.5 5-4.5 3 2.5 3-3 4 4"/>',
+  phone: '<path d="M6 4h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2L20 15v3a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 4 6.2 2 2 0 0 1 6 4z"/>',
+  text: '<path d="M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9.5L5 20.5v-4a1 1 0 0 1-1-1z"/>',
+  mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7.5 8 6 8-6"/>',
+};
+
+export function icon(name, cls = '') {
+  const s = document.createElement('span');
+  s.className = `ic ic-${name}${cls ? ' ' + cls : ''}`;
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return s;
 }
 
 export function debounce(fn, ms) {

@@ -86,6 +86,13 @@ body.search-open .search-btn { display: none; }
 .icon-btn:hover { background: var(--surface-2); }
 .icon-btn.small { min-width: 28px; height: 28px; font-size: 14px; }
 .star-btn.on { color: #d4a000; }
+.ic { display: inline-flex; vertical-align: -0.15em; }
+.ic svg { width: 1.1em; height: 1.1em; display: block; }
+.icon-btn .ic svg { width: 22px; height: 22px; }
+.item-add .ic, .more .ic, .sec-add .ic { display: flex; justify-content: center; }
+.item-add .ic svg, .more .ic svg, .sec-add .ic svg { width: 20px; height: 20px; }
+.ic-chevron { transition: transform 0.15s; }
+[aria-expanded="true"] .ic-chevron { transform: rotate(90deg); }
 .sync-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--border); }
 .sync-dot.ok { background: #3c9a6b; }
 .sync-dot.busy { background: var(--accent); animation: pulse 1s infinite alternate; }
@@ -108,10 +115,14 @@ body.search-open .search-btn { display: none; }
 .focus-strip { background: var(--surface); border-bottom: 1px solid var(--border); padding: 6px 12px 8px; max-height: 34vh; overflow-y: auto; }
 .focus-strip[hidden] { display: none; }
 .focus-head { display: flex; align-items: center; gap: 12px; font-size: 0.9em; }
-.focus-title { font-weight: 600; color: #b08400; flex: 1; }
+.focus-title { font-weight: 600; color: #b08400; flex: 1; display: flex; align-items: center; gap: 6px; }
+/* Today: a fold-away strip above the pages. It scrolls inside itself, so the lists keep their room. */
+.today-strip { padding-top: 2px; max-height: 30vh; }
+.today-head { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; text-align: left; font-size: 0.9em; position: sticky; top: -2px; background: var(--surface); z-index: 1; }
+.today-title { font-weight: 600; color: var(--accent); }
 .focus-only-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
 .focus-rows .row { padding-left: 0; }
-body.focus-only .pages, body.focus-only .tabs { display: none; }
+body.focus-only .pages, body.focus-only .tabs, body.focus-only .today-strip { display: none; }
 body.focus-only .focus-strip { max-height: none; flex: 1; }
 
 /* ---------- pages ---------- */
@@ -207,20 +218,39 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 .row.flash, .sec.flash > .sec-head { animation: flash 2.4s ease-out; }
 @keyframes flash { 0%, 30% { background: var(--flash); } 100% { background: transparent; } }
 .row.resurfaced { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-.row.completing { opacity: 0.4; transition: opacity 0.18s; }
+.row { transition: background-color 0.12s; }
+.row.completing { opacity: 0.5; transition: opacity 0.18s; }
 .row.completing .row-title { text-decoration: line-through; }
 .row.is-done .row-title { text-decoration: line-through; color: var(--muted); }
-.cb { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
-.cb.big { width: 24px; height: 24px; }
+/* Round tick boxes that fill with a check, the same on every device. */
+.cb, .step-cb, .rt-cb {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; box-sizing: border-box;
+  width: 20px; height: 20px; margin: 1px 0 0; border: 2px solid var(--muted); border-radius: 50%;
+  background: transparent; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.cb::before, .step-cb::before, .rt-cb::before {
+  content: ""; position: absolute; left: 50%; top: 44%; width: 28%; height: 56%; box-sizing: border-box;
+  border: solid var(--surface); border-width: 0 2px 2px 0; opacity: 0;
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.4); transition: transform 0.15s, opacity 0.1s;
+}
+/* A finger-sized area around the circle. */
+.cb::after { content: ""; position: absolute; inset: -9px -8px -9px -9px; }
+.cb:checked, .step-cb:checked, .rt-cb:checked { background: var(--accent); border-color: var(--accent); }
+.cb:checked::before, .step-cb:checked::before, .rt-cb:checked::before { opacity: 1; transform: translate(-50%, -50%) rotate(45deg); }
+.cb:focus-visible, .step-cb:focus-visible, .rt-cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .cb:hover, .step-cb:hover, .rt-cb:hover { border-color: var(--accent); background-color: var(--accent-soft); } .cb:checked:hover, .step-cb:checked:hover, .rt-cb:checked:hover { background-color: var(--accent); } }
+.cb.big { width: 24px; height: 24px; margin-top: 4px; }
 .row-main { flex: 1; min-width: 0; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .row-main > .inline-edit { flex: 1 1 100%; }
 .row-title { overflow-wrap: anywhere; }
 /* Beside the text, not under it (his ask, Dec 19); it wraps below only when the text is long. */
-.row-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.8em; color: var(--text-2); }
+.row-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 0.8em; color: var(--text-2); }
 .row-meta:empty { display: none; }
-.date-label { color: var(--text-2); }
-.date-label.due, .chip.due { color: var(--danger); font-weight: 700; }
+.date-label { color: var(--text-2); border: 1px solid var(--border); border-radius: 10px; padding: 0 8px; }
+.date-label.due, .chip.due { color: var(--danger); font-weight: 600; }
+.date-label.due { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .star-on { color: #d4a000; }
+.star-on svg, .star-btn.on svg, .focus-title svg { fill: currentColor; }
 .tag { display: inline-block; padding: 0 7px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font-size: 0.92em; }
 .back-tag { background: var(--accent-soft); color: var(--accent); }
 .page-tag { background: var(--accent-soft); color: var(--accent); }
@@ -251,10 +281,10 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 /* Subtasks start under the task's text, to the right of its checkbox (6px row padding + 20px box + 8px gap). */
 .step-li { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0 2px calc(34px + var(--lvl, 0) * 18px); font-size: 0.92em; }
 .step-li.checked .step-t { text-decoration: line-through; color: var(--muted); }
-.step-cb { margin-top: 3px; accent-color: var(--accent); }
+.step-cb { width: 17px; height: 17px; margin-top: 2px; }
 .step-t { white-space: pre-line; overflow-wrap: anywhere; cursor: text; min-width: 0; }
 /* Reference sub-notes: a dot in place of the tick box, same width so text lines up. */
-.step-dot { flex: none; width: 13px; margin: 0 3px 0 4px; text-align: center; color: var(--muted); line-height: 1.5; }
+.step-dot { flex: none; width: 13px; margin: 0 2px; text-align: center; color: var(--muted); line-height: 1.5; }
 .step-li .inline-edit { flex: 1; min-width: 0; }
 .sub-notes-view { margin: 6px 0; }
 .sub-notes-view .step-li { padding-left: calc(4px + var(--lvl, 0) * 18px); }
@@ -262,7 +292,7 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 /* Follow-ups under a task: what comes next once it's ticked off. */
 .fu-inline { margin: 0 0 4px; cursor: pointer; }
 .fu-li { display: flex; align-items: baseline; gap: 6px; padding: 1px 0 1px 34px; font-size: 0.88em; color: var(--text-2); }
-.fu-arrow { flex: none; width: 13px; text-align: center; color: var(--muted); }
+.fu-arrow { flex: none; width: 17px; text-align: center; color: var(--muted); }
 .fu-t { overflow-wrap: anywhere; min-width: 0; }
 .fu-dest { font-size: 0.92em; white-space: nowrap; }
 .fu-x { flex: none; margin-left: 4px; padding: 0 6px; min-width: 28px; min-height: 24px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 0.9em; cursor: pointer; }
@@ -279,10 +309,11 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 .sec { margin: 2px 0; border-radius: 8px; }
 .sec.sub { margin-left: 16px; }
 .sec-head { display: flex; align-items: center; border-radius: 8px; }
-.sec-toggle { flex: 1; display: flex; align-items: baseline; gap: 6px; padding: 8px 4px; text-align: left; min-height: var(--tap); }
-.caret { width: 12px; color: var(--muted); font-size: 0.85em; }
+.sec-toggle { flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 2px; text-align: left; min-height: var(--tap); }
+.caret { width: 16px; height: 16px; flex: none; color: var(--muted); display: grid; place-items: center; }
+.caret .ic svg { width: 16px; height: 16px; }
 .sec-name { font-weight: 600; }
-.sec-count { color: var(--muted); margin-left: -4px; }
+.sec-count { color: var(--muted); font-size: 0.85em; font-weight: 400; font-variant-numeric: tabular-nums; margin-left: 2px; }
 .sec-body { padding-left: 10px; border-left: 2px solid var(--surface-2); margin-left: 9px; }
 .sec.empty { display: none; }
 /* Empty sections stay hidden during a drag too, so nothing moves under the finger (his ask, Dec 20). */
@@ -372,11 +403,11 @@ body.searching .pages, body.searching .tabs, body.searching .focus-strip { displ
 .hl-flash { animation: flash 2.6s ease-out; border-radius: 6px; }
 
 .steps-edit { display: flex; flex-direction: column; }
-.step-row { display: flex; align-items: center; gap: 6px; padding: 3px 0 3px calc(var(--lvl, 0) * 22px); border-radius: 6px; }
+.step-row { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0 3px calc(var(--lvl, 0) * 22px); border-radius: 6px; }
 .step-row.checked .step-text { text-decoration: line-through; color: var(--muted); }
-.step-text { flex: 1; min-width: 0; cursor: text; padding: 3px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.step-text { white-space: pre-line; flex: 1; min-width: 0; cursor: text; padding: 3px 4px; border-radius: 4px; overflow-wrap: anywhere; }
 .step-text:hover { background: var(--surface-2); }
-.step-input { flex: 1; min-width: 0; border: 1px solid var(--accent); border-radius: 6px; padding: 3px 6px; outline: none; background: var(--surface); }
+.step-input { resize: none; overflow: hidden; line-height: inherit; flex: 1; min-width: 0; border: 1px solid var(--accent); border-radius: 6px; padding: 3px 6px; outline: none; background: var(--surface); }
 .wait-btn { color: var(--muted); font-size: 0.85em; padding: 2px 6px; border-radius: 10px; }
 .wait-btn.on { background: #fbe9c8; color: #8a5a00; }
 @media (prefers-color-scheme: dark) { .wait-btn.on { background: #4a3a1a; color: #f0c77a; } }
@@ -407,7 +438,7 @@ body.searching .pages, body.searching .tabs, body.searching .focus-strip { displ
 .rt-gap { height: 0.6em; }
 .rt-li { display: flex; gap: 6px; padding-left: calc(var(--lvl, 0) * 20px + 2px); align-items: flex-start; }
 .rt-dot { color: var(--muted); width: 12px; flex: none; }
-.rt-cb { margin-top: 4px; accent-color: var(--accent); }
+.rt-cb { width: 17px; height: 17px; margin-top: 3px; }
 .rt-li.checked .rt-text { text-decoration: line-through; color: var(--muted); }
 .rt-text { overflow-wrap: anywhere; }
 
@@ -554,7 +585,7 @@ body.dragging .drop-bar { display: flex; }
 .row.new-row { padding-left: 34px; }
 .row.new-row.note { padding-left: 32px; }
 .row.new-row:hover { background: transparent; }
-.step-li.new-step { padding-left: calc(53px + var(--lvl, 0) * 18px); }
+.step-li.new-step { padding-left: calc(57px + var(--lvl, 0) * 18px); }
 .inline-edit::placeholder { color: var(--muted); }
 
 /* Section heading colours (his pick, Dec 19): chosen in the heading's ⋯ menu. */
@@ -582,3 +613,6 @@ body.dragging .drop-bar { display: flex; }
 /* Keyboard moves (his pick, Dec 19): the row the arrow keys are on. */
 .row:focus { outline: none; }
 .row.kb-sel { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; background: var(--accent-soft); }
+
+.step-row .step-cb { margin-top: 6px; }
+.step-row .wait-btn { margin-top: 3px; }

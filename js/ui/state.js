@@ -15,6 +15,7 @@ const saved = loadLS();
 export const ui = {
   open: saved.open || {}, // sectionId/blockId -> true when expanded (collapsed is the default)
   focusOnly: !!saved.focusOnly,
+  todayClosed: !!saved.todayClosed, // the Today strip folded to its heading
   spaceJump: saved.spaceJump !== false,
   tabJump: saved.tabJump !== false,
   dismissedNames: saved.dismissedNames || {},
@@ -32,7 +33,7 @@ export const ui = {
 export function persist() {
   localStorage.setItem(
     LS,
-    JSON.stringify({ open: ui.open, focusOnly: ui.focusOnly, spaceJump: ui.spaceJump, tabJump: ui.tabJump, dismissedNames: ui.dismissedNames, collapsed: [...ui.collapsed] })
+    JSON.stringify({ open: ui.open, focusOnly: ui.focusOnly, todayClosed: ui.todayClosed, spaceJump: ui.spaceJump, tabJump: ui.tabJump, dismissedNames: ui.dismissedNames, collapsed: [...ui.collapsed] })
   );
 }
 

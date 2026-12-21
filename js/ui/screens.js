@@ -6,7 +6,7 @@ import * as db from '../db.js';
 import * as sample from '../sample.js';
 import * as exporter from '../exporter.js';
 import { search, where } from '../search.js';
-import { el, richText, PAGES, PAGE_NAMES, mailtoHref } from '../util.js';
+import { el, icon, richText, PAGES, PAGE_NAMES, mailtoHref } from '../util.js';
 import { ui, persist, render } from './state.js';
 import { openDetail, done } from './actions.js';
 import { contactEditor, googleUrl } from './detail.js';
@@ -22,7 +22,7 @@ export function openScreen(title, build) {
   const sheet = el('div', { class: 'screen', role: 'dialog', 'aria-label': title });
   const body = el('div', { class: 'screen-body' });
   sheet.append(
-    el('div', { class: 'screen-head' }, el('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: closeScreen }, '✕'), el('h2', {}, title)),
+    el('div', { class: 'screen-head' }, el('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: closeScreen }, icon('close')), el('h2', {}, title)),
     body
   );
   screenEl.append(el('div', { class: 'scrim', onclick: closeScreen }), sheet);
@@ -98,9 +98,9 @@ export function openContacts() {
             'div',
             { class: 'contact-row' },
             el('button', { class: 'contact-main', onclick: () => contactEditor(c) }, el('b', {}, c.name), c.note ? el('span', { class: 'muted' }, c.note) : null),
-            num ? el('a', { class: 'q-btn', href: `tel:${num}`, 'aria-label': `Call ${c.name}` }, '📞') : null,
-            num ? el('a', { class: 'q-btn', href: `sms:${num}`, 'aria-label': `Text ${c.name}` }, '💬') : null,
-            c.email ? el('a', { class: 'q-btn', href: mailtoHref(c.email), 'aria-label': `Email ${c.name}` }, '✉') : null
+            num ? el('a', { class: 'q-btn', href: `tel:${num}`, 'aria-label': `Call ${c.name}` }, icon('phone')) : null,
+            num ? el('a', { class: 'q-btn', href: `sms:${num}`, 'aria-label': `Text ${c.name}` }, icon('text')) : null,
+            c.email ? el('a', { class: 'q-btn', href: mailtoHref(c.email), 'aria-label': `Email ${c.name}` }, icon('mail')) : null
           )
         );
       }

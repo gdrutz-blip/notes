@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
-import { el, richText, fmtDate, todayStr, uid, PAGE_NAMES, TOP_NAMES, topLabel, debounce, mailtoHref } from '../util.js';
+import { el, icon, richText, fmtDate, todayStr, uid, PAGE_NAMES, TOP_NAMES, topLabel, debounce, mailtoHref } from '../util.js';
 import { attachListEditing, autoGrow, renderListText, toggleCheckLine } from './text.js';
 import { itemMenu, moveMenu, dueMenu, followUp, landed, done, complete, star } from './actions.js';
 import { openDialog, promptText, pickDate, closeMenus } from './menu.js';
@@ -83,14 +83,14 @@ function head(rec) {
   return el(
     'div',
     { class: 'panel-head' },
-    el('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => closePanel() }, '✕'),
+    el('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => closePanel() }, icon('close')),
     el('span', { class: 'panel-where' }, rec.type === 'note' ? 'Reference' : PAGE_NAMES[rec.page]),
     el(
       'button',
       { class: 'icon-btn star-btn' + (rec.starred ? ' on' : ''), 'aria-label': rec.starred ? 'Unstar' : 'Star', title: rec.starred ? 'Unstar' : 'Star (Focus)', onclick: () => star(rec.id) },
-      rec.starred ? '★' : '☆'
+      icon('star')
     ),
-    el('button', { class: 'icon-btn', 'aria-label': 'Menu', title: 'More', onclick: (e) => itemMenu(e.currentTarget, store.get(rec.id)) }, '⋯')
+    el('button', { class: 'icon-btn', 'aria-label': 'Menu', title: 'More', onclick: (e) => itemMenu(e.currentTarget, store.get(rec.id)) }, icon('more'))
   );
 }
 
@@ -251,7 +251,7 @@ function itemView(rec) {
   // Chips: where it lives, due date, Tickler.
   const chips = el('div', { class: 'chips' });
   const sec = rec.sectionId && store.get(rec.sectionId);
-  chips.append(el('button', { class: 'chip', title: 'Move to', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? M.sectionLabel(sec) : topLabel(rec.page)}`));
+  chips.append(el('button', { class: 'chip', title: 'Move to', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, icon('folder'), ` ${sec ? M.sectionLabel(sec) : topLabel(rec.page)}`));
   chips.append(
     el('button', { class: 'chip' + (rec.due && rec.due <= t && !rec.done ? ' due' : ''), onclick: () => dueMenu(rec.id) }, rec.due ? `Due ${fmtDate(rec.due, t)}` : '+ Due date')
   );
@@ -326,7 +326,7 @@ function stepsEditor(rec, hlq) {
       });
       row.append(cb);
       if (active === s.id) {
-        const input = el('input', { class: 'step-input', type: 'text', spellcheck: 'true', autocapitalize: 'sentences', 'aria-label': 'Step', placeholder: 'Step' });
+        const input = el('textarea', { class: 'step-input', rows: 1, spellcheck: 'true', autocapitalize: 'sentences', 'aria-label': 'Step', placeholder: 'Step' });
         input.value = s.text;
         input.addEventListener('input', () => {
           s.text = input.value;
@@ -346,6 +346,7 @@ function stepsEditor(rec, hlq) {
           }, 120);
         });
         row.append(input);
+        autoGrow(input);
         requestAnimationFrame(() => {
           input.focus();
           const p = caretAt === 'start' ? 0 : input.value.length;
@@ -368,7 +369,8 @@ function stepsEditor(rec, hlq) {
       const wbtn = el(
         'button',
         { class: 'wait-btn' + (s.waitingOn ? ' on' : ''), title: 'Waiting on…', 'aria-label': 'Waiting on' },
-        s.waitingOn ? `⏳ ${s.waitingOn}${s.waitingDate ? ' · ' + fmtDate(s.waitingDate) : ''}` : '⏳'
+        icon('wait'),
+        s.waitingOn ? ` ${s.waitingOn}${s.waitingDate ? ' · ' + fmtDate(s.waitingDate) : ''}` : null
       );
       wbtn.addEventListener('click', () => waitingDialog(s));
       row.append(wbtn);
@@ -394,6 +396,10 @@ function stepsEditor(rec, hlq) {
 
   const onKey = (e, i, input) => {
     const s = steps[i];
+    if (e.isComposing) return;
+    // A subtask can hold several lines: Shift+Enter breaks the line, and the arrows only
+    // leave it from its first or last line.
+    if (e.key === 'Enter' && e.shiftKey) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       const ns = M.newStep('', s.level || 0);
@@ -423,10 +429,10 @@ function stepsEditor(rec, hlq) {
         editing = false;
         drawSteps();
       }
-    } else if (e.key === 'ArrowUp' && i > 0) {
+    } else if (e.key === 'ArrowUp' && i > 0 && !input.value.slice(0, input.selectionStart).includes('\n')) {
       e.preventDefault();
       activate(steps[i - 1].id);
-    } else if (e.key === 'ArrowDown' && i < steps.length - 1) {
+    } else if (e.key === 'ArrowDown' && i < steps.length - 1 && !input.value.slice(input.selectionEnd).includes('\n')) {
       e.preventDefault();
       activate(steps[i + 1].id);
     } else if (e.key === 'Escape') {
@@ -504,7 +510,7 @@ function noteView(rec) {
   box.append(titleEditor(rec, hlq));
   const chips = el('div', { class: 'chips' });
   const sec = rec.sectionId && store.get(rec.sectionId);
-  chips.append(el('button', { class: 'chip', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, `📁 ${sec ? sec.name : TOP_NAMES.reference}`));
+  chips.append(el('button', { class: 'chip', onclick: (e) => moveMenu(e.currentTarget, store.get(rec.id)) }, icon('folder'), ` ${sec ? sec.name : TOP_NAMES.reference}`));
   box.append(chips);
   box.append(tagsEditor(rec, hlq));
   const subs = (rec.steps || []).filter((x) => (x.text || '').trim());

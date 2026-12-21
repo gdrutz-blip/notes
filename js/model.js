@@ -259,6 +259,16 @@ export function focusList() {
   );
 }
 
+// What needs a look today, from both pages: due or overdue, or back from Tickler today.
+// Starred ones are left to Focus, right below, so nothing shows twice.
+export function todayList(t = today()) {
+  const isBack = (i) => i.backOn === t || !!i.resurfaced;
+  return store
+    .all('item')
+    .filter((i) => !i.done && !i.starred && !isTickled(i, t) && ((i.due && i.due <= t) || isBack(i)))
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || byOrder(a, b));
+}
+
 export function stepCounts(it) {
   // Blank subtasks (an empty "+ Add step" line) don't count.
   const steps = (it.steps || []).filter((s) => (s.text || '').trim());
@@ -767,7 +777,7 @@ export async function processTickler(t = today()) {
     const sid = effectiveSection(i);
     const k = i.page + '|' + sid;
     bump[k] = (bump[k] || 0) + 1;
-    recs.push({ ...i, showOn: null, resurfaced: true, resurfacedOn: t, order: topOrder(i.page, sid) - bump[k] });
+    recs.push({ ...i, showOn: null, resurfaced: true, resurfacedOn: t, backOn: t, order: topOrder(i.page, sid) - bump[k] });
   }
   await store.save(recs, null);
   return recs.length;

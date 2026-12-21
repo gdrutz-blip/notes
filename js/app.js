@@ -2,17 +2,18 @@
 import * as store from './store.js';
 import * as M from './model.js';
 import * as sync from './sync.js';
-import { PAGES, PAGE_NAMES, isTyping, el } from './util.js';
+import { PAGES, PAGE_NAMES, isTyping, el, icon, todayStr } from './util.js';
 import { ui, setRender, persist } from './ui/state.js';
-import { renderPage, renderFocus, bindListEvents, openNewStep } from './ui/lists.js';
+import { renderPage, renderFocus, renderToday, bindListEvents, openNewStep } from './ui/lists.js';
 import { openPanel, closePanel, refreshPanel, isPanelOpen, contactEditor, guessName, googleUrl } from './ui/detail.js';
 import { setOpenDetail, landed, done, doUndo, doRedo } from './ui/actions.js';
 import { openMenu, closeMenus, menuIsOpen, toast } from './ui/menu.js';
 import { renderSearch, openContacts, openShortcuts, openSettings, closeScreen } from './ui/screens.js';
 import { bindDrag, cancelDrag } from './ui/drag.js';
+import { bindBack } from './ui/back.js';
 import { navKey, reapplySel, letGo, bindKeys } from './ui/keys.js';
 
-export const APP_VERSION = '1.2.13';
+export const APP_VERSION = '1.3.0';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -47,6 +48,7 @@ export function renderNow() {
     drawSync();
     return;
   }
+  renderToday($('#today'));
   renderFocus($('#focus'));
   for (const page of PAGES) renderPage(page, $(`.page[data-page="${page}"] .list`));
   const q = $('#search').value;
@@ -262,6 +264,13 @@ function onKey(e) {
   }
 }
 
+// Closes whatever is on top, for the phone's Back button.
+function closeTop() {
+  if (closeMenus() || closeScreen()) return;
+  if (isPanelOpen()) closePanel();
+  else if (document.body.classList.contains('search-open')) closeSearch();
+}
+
 // ---------- search ----------
 
 function openSearch() {
@@ -292,12 +301,13 @@ function buildLayout() {
     { class: 'topbar' },
     el('div', { class: 'brand' }, 'Notes'),
     el('div', { class: 'search-wrap' }, search),
-    el('button', { id: 'search-btn', class: 'icon-btn search-btn', 'aria-label': 'Search', title: 'Search  /' }, '🔍'),
+    el('button', { id: 'search-btn', class: 'icon-btn search-btn', 'aria-label': 'Search', title: 'Search  /' }, icon('search')),
     el('span', { id: 'sync-dot', class: 'sync-dot off', role: 'img', 'aria-label': 'Sync status' }),
-    el('button', { id: 'menu-btn', class: 'icon-btn', 'aria-label': 'Menu', title: 'Menu' }, '☰')
+    el('button', { id: 'menu-btn', class: 'icon-btn', 'aria-label': 'Menu', title: 'Menu' }, icon('menu'))
   );
   const banner = el('button', { id: 'banner', class: 'banner', hidden: true }, 'Sync is paused. Tap to sign in with your day planner account.');
   const tabs = el('nav', { class: 'tabs', 'aria-label': 'Pages' }, ...PAGES.map((p) => el('button', { dataset: { page: p }, class: p === 'personal' ? 'active' : '' }, PAGE_NAMES[p])));
+  const today = el('section', { id: 'today', class: 'focus-strip today-strip', hidden: true, 'aria-label': 'Today' });
   const focus = el('section', { id: 'focus', class: 'focus-strip', hidden: true, 'aria-label': 'Focus' });
   const results = el('div', { id: 'results', class: 'results', hidden: true });
   const pages = el(
@@ -307,7 +317,7 @@ function buildLayout() {
       el('section', { class: 'page', dataset: { page: p }, 'aria-label': PAGE_NAMES[p] }, el('h2', { class: 'col-title' }, PAGE_NAMES[p]), el('div', { class: 'list' }), el('div', { class: 'contact-prompt', hidden: true }), captureBar(p))
     )
   );
-  app.append(header, banner, tabs, focus, results, pages, el('div', { id: 'panel', class: 'panel', 'aria-live': 'polite' }));
+  app.append(header, banner, tabs, today, focus, results, pages, el('div', { id: 'panel', class: 'panel', 'aria-live': 'polite' }));
 
   search.addEventListener('input', () => {
     const on = !!search.value.trim();
@@ -357,10 +367,12 @@ function buildLayout() {
     if (p && !isPhone()) setCurrent(p);
   });
   bindListEvents(pages);
+  bindListEvents(today);
   bindListEvents(focus);
   bindDrag(pages);
   bindKeys();
   document.addEventListener('keydown', onKey);
+  bindBack(closeTop);
 }
 
 export async function boot() {
@@ -376,7 +388,13 @@ export async function boot() {
   sync.start();
   // Tickler dates are checked whenever the app comes back into view, and each minute.
   // Subsections that arrive from another device get folded into tasks too.
-  const tick = () => M.processTickler().then(() => M.foldSubsections()).then(() => M.flattenReference());
+  let day = todayStr();
+  const newDay = () => {
+    if (day === todayStr()) return;
+    day = todayStr();
+    render(); // something may be due today that wasn't yesterday
+  };
+  const tick = () => M.processTickler().then(newDay).then(() => M.foldSubsections()).then(() => M.flattenReference());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') tick();
   });
