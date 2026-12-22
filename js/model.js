@@ -963,6 +963,39 @@ export async function moveSection(id, dir) {
   return store.save(ordered.map((s, k) => ({ ...s, order: k + 1 })), 'Move section');
 }
 
+// Move a whole list to the other page, Personal <-> Teaching (his ask, Dec 22: "move my science
+// shopping list over to teaching"). Everything in it goes along, done and Tickler ones too, and it
+// lands at the bottom of that page's lists. If that page already has a list with the same name, the
+// tasks join it. A letter shortcut already used there is dropped. One Undo puts it all back.
+export async function moveSectionToPage(id, page) {
+  const cur = store.get(id);
+  if (!cur || cur.type !== 'section' || cur.page === page || cur.page === 'reference' || !['personal', 'teaching'].includes(page)) return null;
+  const doomed = [cur, ...subsections(id)];
+  const ids = new Set(doomed.map((x) => x.id));
+  const norm = (n) => (n || '').replace(/^@/, '').trim().toLowerCase();
+  const same = topSections(page).find((x) => norm(x.name) === norm(cur.name));
+  const recs = [];
+  const items = store.all('item').filter((i) => i.page === cur.page && ids.has(i.sectionId));
+  if (same) {
+    let order = topOrder(page, same.id);
+    for (const i of items) recs.push({ ...i, page, sectionId: i.sectionId === id ? same.id : i.sectionId, order: i.done ? i.order : --order });
+    for (const x of doomed) if (x.id === id) recs.push(store.tombstone(x)); else recs.push({ ...x, page, parentId: same.id });
+    await store.save(recs, `Moved ${cur.name} to ${PAGE_NAMES[page]}`);
+    return { into: same, count: items.length };
+  }
+  const keys = new Set(sections(page).map((x) => x.key).filter(Boolean));
+  const order = Math.max(0, ...topSections(page).map((x) => x.order || 0)) + 1;
+  for (const x of doomed) {
+    const moved = { ...x, page };
+    if (x.id === id) moved.order = order;
+    if (moved.key && keys.has(moved.key)) delete moved.key;
+    recs.push(moved);
+  }
+  for (const i of items) recs.push({ ...i, page });
+  await store.save(recs, `Moved ${cur.name} to ${PAGE_NAMES[page]}`);
+  return { into: null, count: items.length };
+}
+
 // Drag a section: put it just before or after a sibling (same page, same level).
 export async function placeSection(id, beforeId = null, afterId = null) {
   const cur = store.get(id);
