@@ -256,6 +256,7 @@ export function renderPage(page, listEl) {
 // Today: due, overdue and just back from Tickler, gathered from every section, so nothing
 // waits unseen in a closed one. It's gone when there's nothing in it, and never notifies.
 export function renderToday(box) {
+  bindTodaySwipe(box);
   const list = M.todayList();
   box.innerHTML = '';
   box.hidden = !list.length;
@@ -270,6 +271,60 @@ export function renderToday(box) {
   );
   box.append(head);
   if (open) box.append(el('div', { class: 'focus-rows' }, ...list.flatMap((i) => itemRow(i, { pageLabel: true, today: true }))));
+}
+
+// Swipe a Today row left or right to take it off Today (Undo in the toast).
+// The Today strip sits outside the page scroller, so this swipe never turns the page.
+function bindTodaySwipe(box) {
+  if (box.dataset.swipe) return;
+  box.dataset.swipe = '1';
+  let s = null;
+  const reset = (row) => {
+    row.style.transition = 'transform 0.18s, opacity 0.18s';
+    row.style.transform = '';
+    row.style.opacity = '';
+  };
+  box.addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('.focus-rows .row');
+    if (!row || e.button > 0 || e.target.closest('.cb, a, .inline-edit')) return;
+    s = { row, id: row.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!s || e.pointerId !== s.pid) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { s = null; return; } // a scroll
+      if (Math.abs(dx) < 12) return;
+      s.on = true;
+      try { box.setPointerCapture?.(e.pointerId); } catch {}
+    }
+    s.dx = dx;
+    s.row.style.transition = 'none';
+    s.row.style.transform = `translateX(${dx}px)`;
+    s.row.style.opacity = String(Math.max(0.25, 1 - Math.abs(dx) / 260));
+  });
+  const end = async (e) => {
+    if (!s || (e && e.pointerId !== s.pid)) return;
+    const { row, id, dx, on } = s;
+    s = null;
+    if (!on) return;
+    ui.swipedAt = Date.now(); // so the click that follows doesn't open the task
+    const width = row.getBoundingClientRect().width || 300;
+    if (Math.abs(dx) > Math.min(110, width * 0.3)) {
+      row.style.transition = 'transform 0.16s, opacity 0.16s';
+      row.style.transform = `translateX(${dx > 0 ? width : -width}px)`;
+      row.style.opacity = '0';
+      setTimeout(async () => {
+        await M.dismissToday(id);
+        done('Taken off Today');
+      }, 160);
+    } else reset(row);
+  };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', (e) => {
+    if (s && s.on) reset(s.row);
+    s = null;
+  });
 }
 
 export function renderFocus(box) {
@@ -697,6 +752,7 @@ export function bindListEvents(root) {
   root.addEventListener('click', async (e) => {
     const target = e.target;
     if (target.closest('a')) return; // links open in a new tab, nothing else
+    if (ui.swipedAt && Date.now() - ui.swipedAt < 400) return; // end of a Today swipe, not a tap
     const row = target.closest('.row');
     const id = row?.dataset.id;
     if (target.classList.contains('cb') && id) {

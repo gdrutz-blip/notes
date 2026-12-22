@@ -265,7 +265,7 @@ export function todayList(t = today()) {
   const isBack = (i) => i.backOn === t || !!i.resurfaced;
   return store
     .all('item')
-    .filter((i) => !i.done && !i.starred && !isTickled(i, t) && ((i.due && i.due <= t) || isBack(i)))
+    .filter((i) => !i.done && !i.starred && i.todayOff !== t && !isTickled(i, t) && ((i.due && i.due <= t) || isBack(i)))
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || byOrder(a, b));
 }
 
@@ -746,6 +746,14 @@ export async function addFollowUp(id, text) {
   if (!cur || !text.trim()) return null;
   const add = text.split('>>').map((p) => p.trim()).filter(Boolean);
   return updateItem(id, { followUps: [...(cur.followUps || []), ...add] }, 'Add follow-up');
+}
+
+// Swiped off the Today list (his ask, Dec 22): the task stays where it is in its section.
+// "Back from Tickler" is cleared for good; something due or overdue is hidden for today only.
+export async function dismissToday(id, t = today()) {
+  const cur = store.get(id);
+  if (!cur) return null;
+  return store.save({ ...cur, resurfaced: false, resurfacedOn: null, backOn: null, todayOff: t }, 'Taken off Today');
 }
 
 export async function clearResurfaced(id) {

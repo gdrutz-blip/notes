@@ -122,6 +122,7 @@ body.search-open .search-btn { display: none; }
 .today-title { font-weight: 600; color: var(--accent); }
 .focus-only-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
 .focus-rows .row { padding-left: 0; }
+.today-strip .focus-rows .row { touch-action: pan-y; }
 body.focus-only .pages, body.focus-only .tabs, body.focus-only .today-strip { display: none; }
 body.focus-only .focus-strip { max-height: none; flex: 1; }
 
