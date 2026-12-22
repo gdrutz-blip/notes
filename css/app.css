@@ -123,6 +123,9 @@ body.search-open .search-btn { display: none; }
 .focus-only-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
 .focus-rows .row { padding-left: 0; }
 .today-strip .focus-rows .row { touch-action: pan-y; }
+.today-x { display: none; flex: none; min-width: 30px; height: 28px; border-radius: 6px; color: var(--muted); font-size: 14px; }
+.today-x:hover, .today-x:focus-visible { background: var(--surface-2); color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .today-x { display: inline-block; } }
 body.focus-only .pages, body.focus-only .tabs, body.focus-only .today-strip { display: none; }
 body.focus-only .focus-strip { max-height: none; flex: 1; }
 
