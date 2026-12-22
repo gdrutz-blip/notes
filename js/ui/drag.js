@@ -55,7 +55,8 @@ function startDrag(node, x, y) {
   const row = node;
   const rec = store.get(row.dataset.id);
   if (!rec || rec.done) return false;
-  if (rec.type === 'item' && M.isTickled(rec)) return false;
+  // A task waiting in Tickler can be dragged out: dropping it in a list takes it out of Tickler.
+  const tickled = rec.type === 'item' && M.isTickled(rec);
   const rect = row.getBoundingClientRect();
   const ghost = row.cloneNode(true);
   ghost.classList.add('drag-ghost');
@@ -63,7 +64,7 @@ function startDrag(node, x, y) {
   ghost.style.left = rect.left + 'px';
   ghost.style.top = rect.top + 'px';
   document.body.append(ghost);
-  drag = { id: rec.id, kind: rec.type, page: rec.page, view: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
+  drag = { id: rec.id, kind: rec.type, tickled, page: rec.page, view: rec.page, ghost, dx: x - rect.left, dy: y - rect.top, x, y, target: null, phone: isPhone(), edge: null };
   startTicks();
   row.classList.add('drag-src');
   ui.dragging = true;
@@ -388,7 +389,8 @@ async function endDrag(commit = true) {
   } else if (commit && d.target) {
     const t = d.target;
     await M.placeAt(d.id, t.page, t.sectionId, t.beforeId, t.afterId);
-    if (t.page !== d.page) done(t.page === 'reference' ? 'Moved to Reference as a note' : 'Moved');
+    if (d.tickled && t.page !== 'reference') done('Out of Tickler');
+    else if (t.page !== d.page) done(t.page === 'reference' ? 'Moved to Reference as a note' : 'Moved');
     else done('Moved');
     if (!t.beforeId && !t.afterId && !t.keep) landed(t.sectionId, d.id);
   }
