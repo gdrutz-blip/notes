@@ -117,7 +117,7 @@ export function moveMenu(anchor, rec) {
   openMenu(anchor, destinations(rec), 'Move to');
 }
 
-async function showOnMenu(id, page) {
+export async function showOnMenu(id, page) {
   const it = store.get(id);
   if (!it) return;
   if (it.page !== page) await M.moveTo(id, { page, sectionId: null });

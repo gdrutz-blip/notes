@@ -6,7 +6,7 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { el, icon, richText, fmtDate, todayStr, uid, PAGE_NAMES, TOP_NAMES, topLabel, debounce, mailtoHref } from '../util.js';
 import { attachListEditing, autoGrow, renderListText, toggleCheckLine } from './text.js';
-import { itemMenu, moveMenu, dueMenu, followUp, landed, done, complete, star } from './actions.js';
+import { itemMenu, moveMenu, dueMenu, showOnMenu, followUp, landed, done, complete, star } from './actions.js';
 import { openDialog, promptText, pickDate, closeMenus } from './menu.js';
 import { ui } from './state.js';
 
@@ -255,7 +255,8 @@ function itemView(rec) {
   chips.append(
     el('button', { class: 'chip' + (rec.due && rec.due <= t && !rec.done ? ' due' : ''), onclick: () => dueMenu(rec.id) }, rec.due ? `Due ${fmtDate(rec.due, t)}` : '+ Due date')
   );
-  if (rec.showOn && rec.showOn > t) chips.append(el('span', { class: 'chip static' }, `Tickler: shows ${fmtDate(rec.showOn, t)}`));
+  // Tap to change the date or take it out of Tickler.
+  if (rec.showOn && rec.showOn > t) chips.append(el('button', { class: 'chip', title: 'Change the date or take it out of Tickler', onclick: () => showOnMenu(rec.id, rec.page) }, `Tickler: shows ${fmtDate(rec.showOn, t)}`));
   if (rec.done) chips.append(el('span', { class: 'chip static' }, 'Done'));
   box.append(chips);
 
