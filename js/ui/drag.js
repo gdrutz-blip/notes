@@ -69,6 +69,7 @@ function startDrag(node, x, y) {
   row.classList.add('drag-src');
   ui.dragging = true;
   document.body.classList.add('dragging');
+  setPageSpots();
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* ignore */ }
   return true;
 }
@@ -183,6 +184,7 @@ function clearIndicator() {
   document.querySelector('.drop-left')?.classList.remove('left-on');
   document.querySelector('.trash')?.classList.remove('trash-on');
   document.querySelector('.drop-cancel')?.classList.remove('cancel-on');
+  document.querySelectorAll('.drop-to.to-on').forEach((n) => n.classList.remove('to-on'));
   document.querySelectorAll('.drop-before, .drop-after, .drop-into, .drop-page').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-page'));
 }
 
@@ -205,7 +207,7 @@ function listFor(page) {
 function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
-  if (drag.target?.trash || drag.target?.cancel || drag.target?.outdent) return; // resting on the bar or strip: no scrolling or page turns
+  if (drag.target?.trash || drag.target?.cancel || drag.target?.outdent || drag.target?.toPage) return; // resting on the bar or strip: no scrolling or page turns
   // Picking something up near an edge shouldn't start the list moving (his ask, Dec 20):
   // nothing scrolls or turns until the item has actually been moved.
   if (!drag.moved) return;
@@ -249,6 +251,7 @@ function tick() {
   drag.edge = { side, at: now + 400 }; // a short pause before it turns again
   if (i < 0 || i >= PAGES.length) return;
   drag.view = PAGES[i];
+  setPageSpots();
   clearIndicator();
   drag.target = null;
   document.dispatchEvent(new CustomEvent('notes:page', { detail: drag.view }));
@@ -269,6 +272,14 @@ function moveDrag(x, y) {
   clearIndicator();
   drag.target = null;
   if (!under) return;
+  // Phone: the page buttons above Cancel / Delete send it straight to another page.
+  const to = under.closest('.drop-to');
+  if (to && to.dataset.page) {
+    to.classList.add('to-on');
+    drag.target = { toPage: to.dataset.page };
+    nest = null;
+    return;
+  }
   const stop = under.closest('.drop-cancel');
   if (stop) {
     stop.classList.add('cancel-on');
@@ -381,7 +392,7 @@ async function endDrag(commit = true) {
   d.ghost.remove();
   clearIndicator();
   document.querySelectorAll('.drag-src').forEach((n) => n.classList.remove('drag-src'));
-  document.body.classList.remove('dragging', 'dragging-section', 'dragging-step');
+  document.body.classList.remove('dragging', 'dragging-section', 'dragging-step', 'dragging-pages');
   document.querySelector('.drop-left')?.classList.remove('show');
   ui.tempOpen.clear();
   // Keep ui.dragging true for a moment so the drop doesn't count as a tap.
@@ -390,6 +401,10 @@ async function endDrag(commit = true) {
   }, 50);
   if (commit && d.target?.cancel) {
     // left as it was
+  } else if (commit && d.target?.toPage && (d.kind === 'item' || d.kind === 'note')) {
+    const page = d.target.toPage;
+    const res = await M.moveTo(d.id, { page, sectionId: null });
+    if (res) done(`Moved to ${PAGE_NAMES[page]}`);
   } else if (commit && d.target?.outdent) {
     if (d.kind === 'step') await makeNote(d.id, d.stepId);
   } else if (commit && d.target?.trash) {
@@ -450,12 +465,35 @@ function trashSpot() {
     bar = el(
       'div',
       { class: 'drop-bar', 'aria-hidden': 'true' },
-      el('div', { class: 'drop-cancel' }, el('span', { class: 'trash-icon' }, '✕'), el('span', {}, 'Cancel')),
-      el('div', { class: 'trash' }, el('span', { class: 'trash-icon' }, '🗑'), el('span', {}, 'Delete'))
+      el('div', { class: 'drop-pages' }, el('div', { class: 'drop-to' }), el('div', { class: 'drop-to' })),
+      el(
+        'div',
+        { class: 'drop-row' },
+        el('div', { class: 'drop-cancel' }, el('span', { class: 'trash-icon' }, '✕'), el('span', {}, 'Cancel')),
+        el('div', { class: 'trash' }, el('span', { class: 'trash-icon' }, '🗑'), el('span', {}, 'Delete'))
+      )
     );
     document.body.append(bar);
   }
   return bar;
+}
+
+// Phone, dragging a task or note: two buttons name the other pages (Dec 22, his "struggling to
+// send something to the tab to the right"). Dropping on one moves it to the top of that page.
+function setPageSpots() {
+  const bar = trashSpot();
+  const on = drag && drag.phone && (drag.kind === 'item' || drag.kind === 'note');
+  document.body.classList.toggle('dragging-pages', !!on);
+  if (!on) return;
+  const here = PAGES.indexOf(drag.view);
+  const others = PAGES.filter((p) => p !== drag.view);
+  bar.querySelectorAll('.drop-to').forEach((b, k) => {
+    const p = others[k];
+    b.dataset.page = p;
+    const left = PAGES.indexOf(p) < here;
+    b.textContent = left ? `← ${PAGE_NAMES[p]}` : `${PAGE_NAMES[p]} →`;
+    b.setAttribute('aria-label', `Move to ${PAGE_NAMES[p]}`);
+  });
 }
 
 export function bindDrag(root) {
