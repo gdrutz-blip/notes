@@ -17,7 +17,7 @@ import * as store from '../store.js';
 import * as M from '../model.js';
 import { ui, render, persist } from './state.js';
 import { done, landed, deleteSec, makeNote } from './actions.js';
-import { PAGES, el } from '../util.js';
+import { PAGES, PAGE_NAMES, el } from '../util.js';
 
 const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
 
@@ -118,6 +118,23 @@ function startSectionDrag(head, x, y) {
 
 // While a section is dragged: find the sibling section under the pointer.
 function moveSectionDrag(under, y) {
+  // On a computer, a list's heading dragged into the other column (Personal <-> Teaching)
+  // moves the whole list there (his ask, Dec 22).
+  const col = under.closest('.page[data-page]')?.dataset.page;
+  if (!drag.phone && col && col !== drag.page && !drag.parentId && drag.page !== 'reference' && col !== 'reference') {
+    let m = under.closest('.sec[data-section-id]');
+    while (m && m.dataset.parentId) m = m.parentElement?.closest('.sec[data-section-id]') || null;
+    if (m && m.dataset.page === col) {
+      const hr = (m.querySelector(':scope > .sec-head') || m).getBoundingClientRect();
+      const before = y < hr.top + hr.height / 2;
+      m.classList.add(before ? 'drop-before' : 'drop-after');
+      drag.target = { page: col, beforeId: before ? m.dataset.sectionId : null, afterId: before ? null : m.dataset.sectionId };
+    } else {
+      under.closest('.page[data-page]').classList.add('drop-page');
+      drag.target = { page: col, beforeId: null, afterId: null };
+    }
+    return;
+  }
   let n = under.closest('.sec[data-section-id]');
   while (n && (n.dataset.page !== drag.page || (n.dataset.parentId || '') !== drag.parentId)) {
     n = n.parentElement?.closest('.sec[data-section-id]') || null;
@@ -166,7 +183,7 @@ function clearIndicator() {
   document.querySelector('.drop-left')?.classList.remove('left-on');
   document.querySelector('.trash')?.classList.remove('trash-on');
   document.querySelector('.drop-cancel')?.classList.remove('cancel-on');
-  document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
+  document.querySelectorAll('.drop-before, .drop-after, .drop-into, .drop-page').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-page'));
 }
 
 // While dragging: scroll the list when the finger or pointer rests near its top or bottom,
@@ -377,6 +394,12 @@ async function endDrag(commit = true) {
     if (d.kind === 'step') await makeNote(d.id, d.stepId);
   } else if (commit && d.target?.trash) {
     await dropInTrash(d);
+  } else if (commit && d.target?.page && d.kind === 'section' && d.target.page !== d.page) {
+    const t = d.target;
+    const res = await M.moveSectionToPage(d.id, t.page);
+    if (res && !res.into && (t.beforeId || t.afterId)) await M.placeSection(d.id, t.beforeId, t.afterId);
+    const rec = store.get(d.id) || res?.into;
+    if (res) done(res.into ? `Moved into ${M.sectionLabel(res.into)} on ${PAGE_NAMES[t.page]}` : `Moved ${rec?.name || 'list'} to ${PAGE_NAMES[t.page]}`);
   } else if (commit && d.target && d.kind === 'section') {
     const res = await M.placeSection(d.id, d.target.beforeId, d.target.afterId);
     if (res?.length) done('Section moved');

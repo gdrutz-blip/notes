@@ -13,7 +13,7 @@ import { bindDrag, cancelDrag } from './ui/drag.js';
 import { bindBack } from './ui/back.js';
 import { navKey, reapplySel, letGo, bindKeys } from './ui/keys.js';
 
-export const APP_VERSION = '1.3.4';
+export const APP_VERSION = '1.3.5';
 globalThis.APP_VERSION = APP_VERSION;
 
 const $ = (sel, root = document) => root.querySelector(sel);
