@@ -238,6 +238,7 @@ export function sectionMenu(anchor, s) {
       n ? { label: `Clear list (delete ${plural(n)})`, danger: true, onClick: () => clearList(s) } : null,
       { label: 'Rename', onClick: () => renameSec(s) },
       { label: 'Heading colour', hint: colourName(s.colour), sub: () => colourItems(s) },
+      s.page !== 'reference' && !s.parentId ? { label: `Move to ${PAGE_NAMES[s.page === 'personal' ? 'teaching' : 'personal']}`, onClick: () => moveSecToPage(s) } : null,
       { label: 'Move up', disabled: i <= 0, onClick: async () => { await M.moveSection(s.id, -1); done('Section moved'); } },
       { label: 'Move down', disabled: i >= sibs.length - 1, onClick: async () => { await M.moveSection(s.id, 1); done('Section moved'); } },
       { label: 'Delete…', danger: true, onClick: () => deleteSec(s) },
@@ -258,6 +259,14 @@ function colourItems(s) {
       done(c === 'none' ? 'Heading colour removed' : `${s.name} is now ${c}`);
     },
   }));
+}
+
+async function moveSecToPage(s) {
+  const page = s.page === 'personal' ? 'teaching' : 'personal';
+  const res = await M.moveSectionToPage(s.id, page);
+  if (!res) return;
+  const where = res.into ? `${M.sectionLabel(res.into)} on ${PAGE_NAMES[page]}` : PAGE_NAMES[page];
+  done(`Moved ${s.name} to ${where}`);
 }
 
 async function tickAll(s) {
