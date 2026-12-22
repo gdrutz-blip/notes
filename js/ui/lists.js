@@ -59,6 +59,8 @@ export function itemRow(it, opts = {}) {
   row.append(main);
   if (!it.done && !opts.today) row.append(el('button', { class: 'item-add', 'aria-label': 'Add a subtask', title: 'Add a subtask' }, icon('plus')));
   const frag = [row];
+  // On a computer, a ✕ takes it off Today (a phone swipes it away instead).
+  if (opts.today && !it.done) row.append(el('button', { class: 'today-x', 'aria-label': 'Take off Today', title: 'Take off Today' }, '✕'));
   if (opts.today) return frag; // the Today strip shows one line each; the rest is in its section
   if (hasOpenSteps && !ui.collapsed.has(it.id)) frag.push(stepsInline(it));
   // Follow-ups show under the task, so he can see what comes next (his ask, Dec 19).
@@ -286,7 +288,7 @@ function bindTodaySwipe(box) {
   };
   box.addEventListener('pointerdown', (e) => {
     const row = e.target.closest('.focus-rows .row');
-    if (!row || e.button > 0 || e.target.closest('.cb, a, .inline-edit')) return;
+    if (!row || e.button > 0 || e.target.closest('.cb, a, .inline-edit, .today-x')) return;
     s = { row, id: row.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
   });
   box.addEventListener('pointermove', (e) => {
@@ -753,6 +755,13 @@ export function bindListEvents(root) {
     const target = e.target;
     if (target.closest('a')) return; // links open in a new tab, nothing else
     if (ui.swipedAt && Date.now() - ui.swipedAt < 400) return; // end of a Today swipe, not a tap
+    const tx = target.closest('.today-x');
+    if (tx) {
+      e.stopPropagation();
+      const tid = tx.closest('.row')?.dataset.id;
+      if (tid) { await M.dismissToday(tid); done('Taken off Today'); }
+      return;
+    }
     const row = target.closest('.row');
     const id = row?.dataset.id;
     if (target.classList.contains('cb') && id) {
