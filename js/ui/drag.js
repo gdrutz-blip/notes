@@ -16,7 +16,7 @@
 import * as store from '../store.js';
 import * as M from '../model.js';
 import { ui, render, persist } from './state.js';
-import { done, landed, deleteSec, makeNote } from './actions.js';
+import { done, landed, deleteSec, makeNote, showOnMenu } from './actions.js';
 import { PAGES, PAGE_NAMES, el } from '../util.js';
 
 const isPhone = () => globalThis.matchMedia?.('(max-width: 899px)').matches ?? false;
@@ -69,6 +69,7 @@ function startDrag(node, x, y) {
   row.classList.add('drag-src');
   ui.dragging = true;
   document.body.classList.add('dragging');
+  if (rec.type === 'item') document.body.classList.add('dragging-item');
   setPageSpots();
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* ignore */ }
   return true;
@@ -184,6 +185,7 @@ function clearIndicator() {
   document.querySelector('.drop-left')?.classList.remove('left-on');
   document.querySelector('.trash')?.classList.remove('trash-on');
   document.querySelector('.drop-cancel')?.classList.remove('cancel-on');
+  document.querySelector('.drop-tickler')?.classList.remove('tickler-on');
   document.querySelectorAll('.drop-to.to-on').forEach((n) => n.classList.remove('to-on'));
   document.querySelectorAll('.drop-before, .drop-after, .drop-into, .drop-page').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-page'));
 }
@@ -207,7 +209,7 @@ function listFor(page) {
 function tick() {
   if (!drag) return stopTicks();
   const { x, y } = drag;
-  if (drag.target?.trash || drag.target?.cancel || drag.target?.outdent || drag.target?.toPage) return; // resting on the bar or strip: no scrolling or page turns
+  if (drag.target?.trash || drag.target?.cancel || drag.target?.outdent || drag.target?.toPage || drag.target?.tickler) return; // resting on the bar or strip: no scrolling or page turns
   // Picking something up near an edge shouldn't start the list moving (his ask, Dec 20):
   // nothing scrolls or turns until the item has actually been moved.
   if (!drag.moved) return;
@@ -277,6 +279,14 @@ function moveDrag(x, y) {
   if (to && to.dataset.page) {
     to.classList.add('to-on');
     drag.target = { toPage: to.dataset.page };
+    nest = null;
+    return;
+  }
+  // Tasks: drop on Tickler, then pick the day it comes back (Dec 22, his ask).
+  const tk = drag.kind === 'item' && under.closest('.drop-tickler');
+  if (tk) {
+    tk.classList.add('tickler-on');
+    drag.target = { tickler: true };
     nest = null;
     return;
   }
@@ -392,7 +402,7 @@ async function endDrag(commit = true) {
   d.ghost.remove();
   clearIndicator();
   document.querySelectorAll('.drag-src').forEach((n) => n.classList.remove('drag-src'));
-  document.body.classList.remove('dragging', 'dragging-section', 'dragging-step', 'dragging-pages');
+  document.body.classList.remove('dragging', 'dragging-section', 'dragging-step', 'dragging-pages', 'dragging-item');
   document.querySelector('.drop-left')?.classList.remove('show');
   ui.tempOpen.clear();
   // Keep ui.dragging true for a moment so the drop doesn't count as a tap.
@@ -401,6 +411,8 @@ async function endDrag(commit = true) {
   }, 50);
   if (commit && d.target?.cancel) {
     // left as it was
+  } else if (commit && d.target?.tickler && d.kind === 'item') {
+    await showOnMenu(d.id, d.page);
   } else if (commit && d.target?.toPage && (d.kind === 'item' || d.kind === 'note')) {
     const page = d.target.toPage;
     const res = await M.moveTo(d.id, { page, sectionId: null });
@@ -470,6 +482,7 @@ function trashSpot() {
         'div',
         { class: 'drop-row' },
         el('div', { class: 'drop-cancel' }, el('span', { class: 'trash-icon' }, '✕'), el('span', {}, 'Cancel')),
+        el('div', { class: 'drop-tickler' }, el('span', { class: 'trash-icon' }, '⏰'), el('span', {}, 'Tickler')),
         el('div', { class: 'trash' }, el('span', { class: 'trash-icon' }, '🗑'), el('span', {}, 'Delete'))
       )
     );

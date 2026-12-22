@@ -551,7 +551,7 @@ body.dragging-pages .drop-pages { display: flex; }
   font-weight: 600; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); transition: transform 0.1s;
 }
 .drop-to.to-on { background: var(--accent); color: var(--surface); border-style: solid; transform: scale(1.08); }
-.drop-cancel, .trash {
+.drop-cancel, .trash, .drop-tickler {
   display: flex; align-items: center; gap: 8px; padding: 12px 22px; min-height: 52px; min-width: 128px; justify-content: center;
   border-radius: 28px; background: var(--surface); border: 2px dashed var(--muted); color: var(--text-2);
   font-weight: 600; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); transition: transform 0.1s;
@@ -559,6 +559,13 @@ body.dragging-pages .drop-pages { display: flex; }
 .trash { border-color: var(--danger); color: var(--danger); }
 .drop-cancel.cancel-on { background: var(--text-2); color: var(--surface); border-style: solid; transform: scale(1.08); }
 .trash.trash-on { background: var(--danger); color: var(--surface); border-style: solid; transform: scale(1.08); }
+.drop-tickler { display: none; border-color: var(--accent); color: var(--accent); }
+body.dragging-item .drop-tickler { display: flex; }
+.drop-tickler.tickler-on { background: var(--accent); color: var(--surface); border-style: solid; transform: scale(1.08); }
+@media (max-width: 480px) {
+  .drop-row { gap: 8px; }
+  .drop-row > div { min-width: 0; padding: 12px 14px; }
+}
 .trash-icon { font-size: 1.2em; }
 .step-ghost { list-style: none; padding: 4px 8px; border-radius: 6px; }
 /* Reference: drag a note or sub-note onto this strip to make it a section (Dec 20). Floats over the list. */
