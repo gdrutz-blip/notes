@@ -806,6 +806,27 @@ export function bindListEvents(root) {
       if (!wasDone) done('Ticked off');
       return;
     }
+    // Reference: a note with sub-notes reads as a heading, so tapping its name opens or closes
+    // the sub-notes, like a list heading on the other pages (his ask, Dec 25). A double tap still
+    // opens the details, where the name can be changed.
+    const refHead = id && row.classList.contains('note') && !row.classList.contains('editing') && row.closest('.page[data-page="reference"]') && target.closest('.row-title') && !target.closest('.inline-edit, a') && row.querySelector('.proj-toggle');
+    if (refHead && !ui.dragging) {
+      e.stopPropagation();
+      const now = Date.now();
+      const second = lastTap.id === id && now - lastTap.t < DOUBLE_MS;
+      if (ui.collapsed.has(id)) ui.collapsed.delete(id);
+      else ui.collapsed.add(id);
+      persist();
+      if (second) {
+        lastTap = { id: null, t: 0 };
+        renderSync();
+        openDetail(id);
+        return;
+      }
+      lastTap = { id, t: now };
+      render();
+      return;
+    }
     // The fold arrow, or the empty space to the right of the text on a task with subtasks,
     // folds or unfolds them. Tapping the text itself still edits it.
     const besideText = row && !row.classList.contains('editing') && !target.closest('.row-title, .inline-edit, button, a, input, textarea') && row.querySelector('.proj-toggle');
