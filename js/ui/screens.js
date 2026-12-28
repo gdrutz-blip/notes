@@ -239,7 +239,6 @@ export function openSettings() {
       'section',
       { class: 'set-block' },
       el('h3', {}, 'Sync between your devices'),
-      el('p', { class: 'muted' }, 'Uses the same Firebase account as your day planner. Sign in once on each device and it stays signed in.'),
       status,
       sync.signedIn() ? el('p', { class: 'muted small' }, `Signed in as ${sync.state.email}`) : null,
       form,
@@ -258,7 +257,7 @@ export function openSettings() {
 
     // Colours (his ask, Dec 19)
     const cols = M.pageColours();
-    const colourBlock = el('section', { class: 'set-block' }, el('h3', {}, 'Colours'), el('p', { class: 'muted' }, 'A background colour for each page. It follows you to your other devices. For a section heading, use Heading colour in that heading\'s ⋯ menu.'));
+    const colourBlock = el('section', { class: 'set-block' }, el('h3', {}, 'Colours'));
     for (const page of PAGES) {
       const row = el('div', { class: 'swatches', role: 'group', 'aria-label': `${PAGE_NAMES[page]} colour` });
       for (const c of M.COLOURS) {
@@ -299,28 +298,14 @@ export function openSettings() {
         'section',
         { class: 'set-block' },
         el('h3', {}, 'Keyboard (computer)'),
-        el('p', { class: 'muted' }, 'When you are not typing in a box, these jump to the capture bar of the page you are on. Try both, then keep the one you like.'),
         cbx('Space jumps to the capture bar', 'spaceJump'),
-        cbx('Tab jumps to the capture bar (Tab again moves to the next page)', 'tabJump'),
-        el('p', { class: 'muted small' }, '/ search · Esc close or clear · Ctrl+Z undo · Ctrl+Y redo · Enter saves · Alt+Enter saves and opens a new line below · Ctrl+Enter saves and opens a subtask (sub-note) line · Shift+Enter line break · + on a section heading adds to it · Section ⋯ menu: Tick off all, Clear list or Heading colour · ↑ ↓ pick an item · ← → next page · Space ticks it off · E edits it · Enter opens its details · Esc lets go · Hold or drag any item, subtask or section onto Delete to delete it, or onto Cancel (or back where it was) to leave it · In Reference, "@Name text" adds a sub-note to the note Name (and makes it if needed); drag a sub-note onto the Own note strip on the left (or double-click the note and use its ⋯ menu, Move a sub-note to top level) to make it a note of its own')
+        cbx('Tab jumps to the capture bar', 'tabJump')
       )
     );
 
-    // Try it
-    body.append(
-      el(
-        'section',
-        { class: 'set-block' },
-        el('h3', {}, 'Try it with fake items'),
-        el('p', { class: 'muted' }, 'Adds about 20 made-up items, notes and a contact, all starting with "Sample". Remove them all with one tap when you are done.'),
-        el(
-          'div',
-          { class: 'screen-row wrap' },
-          el('button', { class: 'btn', onclick: async () => { const n = await sample.addSamples(); done(`Added ${n} sample records`); refreshScreen(); } }, 'Add sample items'),
-          sample.hasSamples() ? el('button', { class: 'btn', onclick: async () => { const n = await sample.removeSamples(); done(`Removed ${n} sample records`); refreshScreen(); } }, 'Remove sample items') : null
-        )
-      )
-    );
+    // Old sample items: only a way to clear them, if any are left (his ask Dec 28: no test section)
+    if (sample.hasSamples())
+      body.append(el('section', { class: 'set-block' }, el('button', { class: 'btn', onclick: async () => { const n = await sample.removeSamples(); done(`Removed ${n} sample records`); refreshScreen(); } }, 'Remove sample items')));
 
     // Export
     const file = el('input', { type: 'file', accept: '.json,application/json', class: 'visually-hidden', 'aria-label': 'Import file' });
@@ -358,7 +343,6 @@ export function openSettings() {
         'section',
         { class: 'set-block' },
         el('h3', {}, 'This device'),
-        el('p', { class: 'muted' }, 'Erasing removes everything stored in this browser. Anything already synced stays in your Firebase copy and comes back once this device syncs again.'),
         el(
           'button',
           {

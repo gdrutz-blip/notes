@@ -279,7 +279,7 @@ body.focus-only .focus-strip { max-height: none; flex: 1; }
 
 .steps-inline { margin: 4px 0 2px; }
 /* Subtasks start under the task's text, to the right of its checkbox (6px row padding + 20px box + 8px gap). */
-.step-li { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0 2px calc(34px + var(--lvl, 0) * 18px); font-size: 0.92em; }
+.step-li { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0 2px calc(34px + var(--lvl, 0) * 18px); }
 .step-li.checked .step-t { text-decoration: line-through; color: var(--muted); }
 .step-cb { width: 17px; height: 17px; margin-top: 2px; }
 .step-t { white-space: pre-line; overflow-wrap: anywhere; cursor: text; min-width: 0; }
