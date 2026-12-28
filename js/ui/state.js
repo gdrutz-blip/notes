@@ -12,12 +12,16 @@ function loadLS() {
 
 const saved = loadLS();
 
+// Text size choices: the base font size every em-based size follows.
+export const TEXT_SIZES = { normal: 16, large: 18, larger: 20 };
+
 export const ui = {
   open: saved.open || {}, // sectionId/blockId -> true when expanded (collapsed is the default)
   focusOnly: !!saved.focusOnly,
   todayClosed: !!saved.todayClosed, // the Today strip folded to its heading
   spaceJump: saved.spaceJump !== false,
   tabJump: saved.tabJump !== false,
+  textSize: TEXT_SIZES[saved.textSize] ? saved.textSize : 'normal', // this device only (his ask Dec 28)
   dismissedNames: saved.dismissedNames || {},
   currentPage: 'personal',
   tempOpen: new Set(), // sections opened briefly after something lands
@@ -33,9 +37,15 @@ export const ui = {
 export function persist() {
   localStorage.setItem(
     LS,
-    JSON.stringify({ open: ui.open, focusOnly: ui.focusOnly, todayClosed: ui.todayClosed, spaceJump: ui.spaceJump, tabJump: ui.tabJump, dismissedNames: ui.dismissedNames, collapsed: [...ui.collapsed] })
+    JSON.stringify({ open: ui.open, focusOnly: ui.focusOnly, todayClosed: ui.todayClosed, spaceJump: ui.spaceJump, tabJump: ui.tabJump, textSize: ui.textSize, dismissedNames: ui.dismissedNames, collapsed: [...ui.collapsed] })
   );
 }
+
+export function applyTextSize() {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  document.documentElement.style.setProperty('--base-fs', `${TEXT_SIZES[ui.textSize] || 16}px`);
+}
+applyTextSize();
 
 export function isOpen(id) {
   return !!ui.open[id] || ui.tempOpen.has(id);

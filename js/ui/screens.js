@@ -7,7 +7,7 @@ import * as sample from '../sample.js';
 import * as exporter from '../exporter.js';
 import { search, where } from '../search.js';
 import { el, icon, richText, PAGES, PAGE_NAMES, mailtoHref } from '../util.js';
-import { ui, persist, render } from './state.js';
+import { ui, persist, render, applyTextSize } from './state.js';
 import { openDetail, done } from './actions.js';
 import { contactEditor, googleUrl } from './detail.js';
 import { confirmDialog, toast } from './menu.js';
@@ -282,6 +282,36 @@ export function openSettings() {
       colourBlock.append(el('label', { class: 'field-label' }, PAGE_NAMES[page]), row);
     }
     body.append(colourBlock);
+
+    // Text size (his ask Dec 28), this device only
+    const sizes = [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']];
+    body.append(
+      el(
+        'section',
+        { class: 'set-block' },
+        el('h3', {}, 'Text size'),
+        el(
+          'div',
+          { class: 'screen-row wrap text-sizes', role: 'group', 'aria-label': 'Text size' },
+          ...sizes.map(([k, label]) =>
+            el(
+              'button',
+              {
+                class: `btn${ui.textSize === k ? ' primary' : ''}`,
+                'aria-pressed': ui.textSize === k ? 'true' : 'false',
+                onclick: () => {
+                  ui.textSize = k;
+                  persist();
+                  applyTextSize();
+                  refreshScreen();
+                },
+              },
+              label
+            )
+          )
+        )
+      )
+    );
 
     // Keyboard
     const cbx = (label, key) => {
